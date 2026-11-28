@@ -157,12 +157,13 @@ export async function mockInvoke(command, args = {}) {
       const username = String(args.username || '').trim();
       const password = String(args.password || '');
       const passwordConfirm = String(args.passwordConfirm || '');
-      if (!storeCode) throw new Error('Store code is required.');
+      const boundCode = storeCode || 'STORAGE';
       if (!username) throw new Error('Username is required.');
       if (password.length < 8) throw new Error('Password must be at least 8 characters.');
       if (password !== passwordConfirm) throw new Error('Password confirmation does not match.');
-      state.settings.storeName = storeCode;
-      state.settings.storeCode = storeCode;
+      state.settings.storeName = boundCode === 'STORAGE' ? 'Main Storage' : boundCode;
+      state.settings.storeCode = boundCode;
+      state.settings.storeId = boundCode === 'STORAGE' ? 'storage' : boundCode;
       state.settings.username = username;
       state.settings.cashierName = username;
       state.settings.hasToken = true;
@@ -186,7 +187,15 @@ export async function mockInvoke(command, args = {}) {
       save(state);
       return state.settings;
     case 'logout_server':
+      if (Number(state.pending) > 0) {
+        throw new Error('Sync pending event(s) before changing store.');
+      }
       state.settings.hasToken = false;
+      state.settings.initialized = false;
+      state.settings.storeId = '';
+      state.settings.storeCode = '';
+      state.settings.storeName = '';
+      state.settings.username = '';
       save(state);
       return state.settings;
     case 'seed_demo_catalog':

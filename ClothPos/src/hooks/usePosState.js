@@ -17,6 +17,7 @@ export default function usePosState({ setError, setNotice }) {
   const [completedSale, setCompletedSale] = useState(null);
   const [selectedProductId, setSelectedProductId] = useState(null);
   const scanRef = useRef(null);
+  const searchTimer = useRef(null);
 
   const run = useCallback(async (command, args) => {
     try {
@@ -91,9 +92,10 @@ export default function usePosState({ setError, setNotice }) {
     setError('');
     const next = await run('logout_server');
     setSettings(next);
-    setNotice('Signed out. Checkout and local sync data remain available offline.');
+    setNotice('Signed out. Enroll again to bind this terminal to a store.');
+    navigate('/onboarding', { replace: true });
     return next;
-  }, [run, setError, setNotice]);
+  }, [navigate, run, setError, setNotice]);
 
   const confirmCheckout = useCallback(async (payload) => {
     setBusy(true);
@@ -122,7 +124,6 @@ export default function usePosState({ setError, setNotice }) {
           navigate('/onboarding', { replace: true });
           return;
         }
-        await pos('seed_demo_catalog');
         await refresh();
       } catch (error) {
         if (active) setError(error?.message || 'Failed to start the POS database.');
@@ -192,9 +193,15 @@ export default function usePosState({ setError, setNotice }) {
 
   async function handleSearchChange(value) {
     setQuery(value);
-    if (value.trim().length === 0) {
-      setCatalog(await pos('search_catalog', { query: '' }));
-    }
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(async () => {
+      try {
+        const results = await pos('search_catalog', { query: value.trim() });
+        setCatalog(results);
+      } catch (error) {
+        setError(error?.message || String(error));
+      }
+    }, 250);
   }
 
   const products = useMemo(() => {

@@ -732,10 +732,14 @@ class SyncRegisterView(APIView):
             state.app_version = data['app_version']
             state.last_seen_at = timezone.now()
             state.save(update_fields=['app_version', 'last_seen_at', 'updated_at'])
+        latest_visible_seq = server_events_for_store_queryset(store).order_by(
+            '-seq_id'
+        ).values_list('seq_id', flat=True).first() or 0
         return Response({
             "store_id": str(store.pk),
             "device_id": state.device_id,
             "device_secret": state.device_secret,
+            "latest_seq": latest_visible_seq,
         }, status=status.HTTP_200_OK)
 
 

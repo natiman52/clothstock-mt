@@ -81,6 +81,10 @@ export default function SettingsView({
   }
 
   async function logout() {
+    const confirmed = window.confirm(
+      'Sign out and unbind this terminal? You can enroll again with a different store code or leave it blank for Main Storage. Local receipts stay on this device. Unsynced sales must be pushed first.',
+    );
+    if (!confirmed) return;
     try {
       await onLogoutServer();
     } catch {
@@ -143,17 +147,26 @@ export default function SettingsView({
           {syncStatus?.lastError && <p className="text-error">{syncStatus.lastError}</p>}
         </div>
         <div className="space-y-2 border-t border-outline-variant/20 pt-3">
-          <h3 className="font-headline-sm">Cloud account</h3>
-          {settings?.hasToken ? (
+          <h3 className="font-headline-sm">Store enrollment</h3>
+          <p className="font-body-sm text-on-surface-variant">
+            Sign out to pick another retail store or Main Storage. Sync pending sales first.
+          </p>
+          {settings?.initialized ? (
             <button
               type="button"
               onClick={logout}
               disabled={fileBusy || busy}
               className="min-h-10 rounded-lg border border-outline-variant px-3 font-label-md hover:bg-surface-container-low disabled:opacity-50"
             >
-              Sign out of ClothStock
+              Sign out and change store
             </button>
-          ) : (
+          ) : null}
+          {!settings?.hasToken && !settings?.initialized ? (
+            <p className="font-body-sm text-on-surface-variant">
+              This terminal is not enrolled. Finish onboarding to bind a store.
+            </p>
+          ) : null}
+          {!settings?.hasToken && settings?.initialized ? (
             <>
               <label className="flex flex-col gap-1">
                 <span className="font-label-sm text-outline uppercase">Username</span>
@@ -187,7 +200,7 @@ export default function SettingsView({
                 Sign in to ClothStock
               </button>
             </>
-          )}
+          ) : null}
         </div>
         <div className="space-y-2 border-t border-outline-variant/20 pt-3">
           <h3 className="font-headline-sm">Manual offline transfer</h3>

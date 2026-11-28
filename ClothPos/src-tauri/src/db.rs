@@ -26,6 +26,16 @@ const MIGRATIONS: &[(i64, &str, &str)] = &[
         "005_remove_confirmation_state",
         include_str!("../migrations/005_remove_confirmation_state.sql"),
     ),
+    (
+        6,
+        "006_staff_assignments",
+        include_str!("../migrations/006_staff_assignments.sql"),
+    ),
+    (
+        7,
+        "007_catalog_active_indexes",
+        include_str!("../migrations/007_catalog_active_indexes.sql"),
+    ),
 ];
 
 pub fn open_and_migrate(app: &AppHandle) -> PosResult<Connection> {

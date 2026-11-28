@@ -128,15 +128,15 @@ async fn push_pending_inner(app: &AppHandle, runtime: &SyncRuntime) -> PosResult
     let status = response.status();
     let body = response.text().await?;
     if !status.is_success() {
-        return Err(PosError::msg(format!(
-            "sync/push HTTP {status}: {}",
-            body.trim()
-        )));
+        return Err(PosError::from_http_body(
+            "Could not send local sales to ClothStock.",
+            &body,
+        ));
     }
     let push_result: Value = serde_json::from_str(&body)?;
     let acked_ids = push_result["acked_event_ids"]
         .as_array()
-        .ok_or_else(|| PosError::msg("sync/push response did not contain acked_event_ids"))?
+        .ok_or_else(|| PosError::msg("ClothStock did not confirm the uploaded sales."))?
         .iter()
         .map(|value| {
             value.as_str().map(str::to_owned).ok_or_else(|| {
@@ -186,10 +186,12 @@ async fn push_pending_inner(app: &AppHandle, runtime: &SyncRuntime) -> PosResult
     };
     let mut pulled = 0;
     loop {
+        let location = crate::sync::location_key(&store_id, &store_code);
         let url = format!(
-            "{}/api/sync/pull/?device_id={}&after_seq={cursor}&limit=500",
+            "{}/api/sync/pull/?device_id={}&store_id={}&after_seq={cursor}&limit=500",
             api_url.trim_end_matches('/'),
             device_id,
+            location,
         );
         let response = runtime
             .client
@@ -200,13 +202,13 @@ async fn push_pending_inner(app: &AppHandle, runtime: &SyncRuntime) -> PosResult
         let status = response.status();
         let body = response.text().await?;
         if !status.is_success() {
-            return Err(PosError::msg(format!(
-                "sync/pull HTTP {status}: {}",
-                body.trim()
-            )));
+            return Err(PosError::from_http_body(
+                "Could not update this terminal from ClothStock.",
+                &body,
+            ));
         }
         let page: Value = serde_json::from_str(&body)?;
-        if page["store_id"].as_str() != Some(store_id.as_str()) {
+        if page["store_id"].as_str() != Some(location.as_str()) {
             return Err(PosError::msg(
                 "sync/pull returned events for a different store.",
             ));
@@ -265,10 +267,10 @@ async fn refresh_categories_if_needed(
         let status = response.status();
         let body = response.text().await?;
         if !status.is_success() {
-            return Err(PosError::msg(format!(
-                "Could not bootstrap POS categories: HTTP {status}: {}",
-                body.trim()
-            )));
+            return Err(PosError::from_http_body(
+                "Could not load categories from ClothStock.",
+                &body,
+            ));
         }
         let page: Value = serde_json::from_str(&body)?;
         let page_items = if let Some(results) = page.get("results").and_then(Value::as_array) {
@@ -486,10 +488,10 @@ async fn report_sync_state(
     let status = response.status();
     let body = response.text().await?;
     if !status.is_success() {
-        return Err(PosError::msg(format!(
-            "sync/state HTTP {status}: {}",
-            body.trim()
-        )));
+        return Err(PosError::from_http_body(
+            "Could not update sync progress with ClothStock.",
+            &body,
+        ));
     }
     Ok(())
 }
@@ -641,7 +643,7 @@ async fn register_device(
     app: &AppHandle,
     runtime: &SyncRuntime,
 ) -> PosResult<(String, String, String, String, String, String)> {
-    let (api_url, token, mut store_id, store_code, mut device_id, mut secret) = {
+    let (api_url, token, mut store_id, store_code, mut device_id) = {
         let state = app.state::<DbState>();
         let db = state.conn.lock().expect("database mutex poisoned");
         (
@@ -650,7 +652,6 @@ async fn register_device(
             get_setting(&db, "store_id")?,
             get_setting(&db, "store_code")?,
             get_setting(&db, "device_id")?,
-            get_setting(&db, "device_secret")?,
         )
     };
     if api_url.trim().is_empty() {
@@ -663,54 +664,48 @@ async fn register_device(
             "This terminal has no API token. Sign in to the server before syncing.",
         ));
     }
-    if store_id.is_empty() && store_code.is_empty() {
-        return Err(PosError::msg(
-            "This terminal is not assigned to a store. Complete store setup before syncing.",
-        ));
-    }
     if device_id.is_empty() {
         device_id = format!("pos-{}", uuid::Uuid::new_v4());
         let state = app.state::<DbState>();
         let db = state.conn.lock().expect("database mutex poisoned");
         set_setting(&db, "device_id", &device_id)?;
     }
-    if secret.is_empty() {
-        let url = format!("{}/api/sync/register/", api_url.trim_end_matches('/'));
-        let response = runtime
-            .client
-            .post(url)
-            .headers(auth_headers(&token)?)
-            .json(&json!({
-                "store_id": if store_id.is_empty() { &store_code } else { &store_id },
-                "device_id": device_id,
-                "app_version": env!("CARGO_PKG_VERSION"),
-            }))
-            .send()
-            .await?;
-        let response_status = response.status();
-        let body = response.text().await?;
-        if !response_status.is_success() {
-            return Err(PosError::msg(format!(
-                "sync/register HTTP {response_status}: {}",
-                body.trim()
-            )));
-        }
-        let body: Value = serde_json::from_str(&body)?;
-        secret = body
-            .get("device_secret")
-            .and_then(Value::as_str)
-            .ok_or_else(|| PosError::msg("sync/register did not return a device secret"))?
-            .to_owned();
-        store_id = body
-            .get("store_id")
-            .and_then(Value::as_str)
-            .unwrap_or(&store_id)
-            .to_owned();
-        let state = app.state::<DbState>();
-        let db = state.conn.lock().expect("database mutex poisoned");
-        set_setting(&db, "device_secret", &secret)?;
-        set_setting(&db, "store_id", &store_id)?;
+    let location = crate::sync::location_key(&store_id, &store_code);
+    let url = format!("{}/api/sync/register/", api_url.trim_end_matches('/'));
+    let response = runtime
+        .client
+        .post(url)
+        .headers(auth_headers(&token)?)
+        .json(&json!({
+            "store_id": location,
+            "device_id": device_id,
+            "app_version": env!("CARGO_PKG_VERSION"),
+        }))
+        .send()
+        .await?;
+    let response_status = response.status();
+    let body = response.text().await?;
+    if !response_status.is_success() {
+        return Err(PosError::from_http_body(
+            "Could not register this terminal with ClothStock.",
+            &body,
+        ));
     }
+    let body: Value = serde_json::from_str(&body)?;
+    let secret = body
+        .get("device_secret")
+        .and_then(Value::as_str)
+        .ok_or_else(|| PosError::msg("sync/register did not return a device secret"))?
+        .to_owned();
+    store_id = body
+        .get("store_id")
+        .and_then(Value::as_str)
+        .unwrap_or(&location)
+        .to_owned();
+    let state = app.state::<DbState>();
+    let db = state.conn.lock().expect("database mutex poisoned");
+    set_setting(&db, "device_secret", &secret)?;
+    set_setting(&db, "store_id", &store_id)?;
 
     Ok((api_url, token, store_id, store_code, device_id, secret))
 }
@@ -783,7 +778,13 @@ fn create_or_load_export(
         "schema_version": "1.0",
         "file_type": "clothstock.store-export",
         "batch_id": uuid::Uuid::new_v4().to_string(),
-        "store_id": if store_id.is_empty() { store_code } else { store_id },
+        "store_id": if crate::sync::is_storage_token(store_id) || (store_id.is_empty() && crate::sync::is_storage_token(store_code)) {
+            "storage"
+        } else if store_id.is_empty() {
+            store_code
+        } else {
+            store_id
+        },
         "device_id": device_id,
         "app_version": env!("CARGO_PKG_VERSION"),
         "exported_at": now_iso(),

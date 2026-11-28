@@ -356,18 +356,24 @@ def process_sync_batch(events_data, default_store, sync_source):
 
 def server_events_for_store_queryset(store_identifier):
     """
-    Retrieve events for one store plus truly global events. Warehouse events also
-    have a null FK, so exclude them using their explicit STORAGE payload scope.
+    Retrieve events for one store, inbound transfers addressed to it, and all
+    null-store events, including global catalog and warehouse inventory events.
     """
     store = resolve_store(store_identifier) if store_identifier else None
-    global_events = Q(store__isnull=True) & ~Q(payload__store_code='STORAGE')
-    if store:
-        return ServerEvent.objects.filter(Q(store=store) | global_events)
-    return ServerEvent.objects.filter(global_events)
+    unscoped_events = Q(store__isnull=True)
+    if store is not None:
+        source_transfers = Q(
+            event_type='STOCK_TRANSFER',
+            payload__from_store_id=store.pk,
+        )
+        return ServerEvent.objects.filter(
+            Q(store=store) | source_transfers | unscoped_events
+        )
+    return ServerEvent.objects.filter(unscoped_events)
 
 
 def get_server_events_for_store(store_identifier, after_seq=0, limit=500):
-    """Return one store's ordered events and global events after a sequence."""
+    """Return one store's ordered events and null-store events after a sequence."""
     queryset = server_events_for_store_queryset(store_identifier).filter(
         seq_id__gt=after_seq
     )

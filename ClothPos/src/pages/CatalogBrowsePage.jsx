@@ -104,8 +104,8 @@ export default function CatalogBrowsePage({ kind }) {
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead className="bg-surface-container-low text-xs uppercase text-on-surface-variant">
               <tr>
-                {kind === 'products' && <><th className="px-4 py-3">Product</th><th className="px-4 py-3">Style code</th><th className="px-4 py-3">Category</th><th className="px-4 py-3 text-right">Variants</th><th className="px-4 py-3 text-right">Stock</th></>}
-                {kind === 'variants' && <><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Product</th><th className="px-4 py-3">Variant</th><th className="px-4 py-3 text-right">Price</th><th className="px-4 py-3 text-right">On hand</th></>}
+                {kind === 'products' && <><th className="px-4 py-3">Product</th><th className="px-4 py-3">Style code</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Variants</th><th className="px-4 py-3 text-right">Stock</th></>}
+                {kind === 'variants' && <><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Product</th><th className="px-4 py-3">Variant</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Price</th><th className="px-4 py-3 text-right">On hand</th></>}
                 {kind === 'categories' && <><th className="px-4 py-3">Category</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Description</th><th className="px-4 py-3 text-right">Products</th></>}
               </tr>
             </thead>
@@ -117,6 +117,7 @@ export default function CatalogBrowsePage({ kind }) {
                     <td className="px-4 py-3 font-semibold">{row.name}</td>
                     <td className="px-4 py-3 font-mono">{row.styleCode || '—'}</td>
                     <td className="px-4 py-3">{row.categoryName || 'Uncategorized'}</td>
+                    <td className="px-4 py-3 font-mono text-[11px]">{row.isActive === false ? 'INACTIVE' : 'ACTIVE'}</td>
                     <td className="px-4 py-3 text-right">{row.variantCount}</td>
                     <td className="px-4 py-3 text-right font-mono">{row.totalStock}</td>
                   </>}
@@ -124,6 +125,7 @@ export default function CatalogBrowsePage({ kind }) {
                     <td className="px-4 py-3 font-mono font-semibold">{row.sku}</td>
                     <td className="px-4 py-3">{row.productName}</td>
                     <td className="px-4 py-3">{row.size || '—'} / {row.color || '—'}</td>
+                    <td className="px-4 py-3 font-mono text-[11px]">{row.isActive === false ? 'INACTIVE' : 'ACTIVE'}</td>
                     <td className="px-4 py-3 text-right">{row.price}</td>
                     <td className="px-4 py-3 text-right font-mono">{row.quantityOnHand}</td>
                   </>}

@@ -73,6 +73,68 @@ pub(crate) fn upsert_category(conn: &Connection, category: &Value) -> PosResult<
     Ok(true)
 }
 
+fn upsert_staff_user(conn: &Connection, payload: &Value) -> PosResult<()> {
+    let Some(user_id) = json_i64(payload, "user_id") else {
+        return Ok(());
+    };
+    conn.execute(
+        "INSERT INTO staff_users (id, username, email, first_name, last_name, status, is_active, is_staff, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT(id) DO UPDATE SET
+            username = excluded.username, email = excluded.email,
+            first_name = excluded.first_name, last_name = excluded.last_name,
+            status = excluded.status, is_active = excluded.is_active,
+            is_staff = excluded.is_staff, updated_at = excluded.updated_at",
+        params![
+            user_id,
+            json_str(payload, "username"),
+            json_str(payload, "email"),
+            json_str(payload, "first_name"),
+            json_str(payload, "last_name"),
+            json_str(payload, "status"),
+            if json_bool(payload, "is_active") { 1 } else { 0 },
+            if matches!(payload.get("is_staff"), Some(Value::Bool(true)))
+                || json_i64(payload, "is_staff") == Some(1)
+            {
+                1
+            } else {
+                0
+            },
+            json_str(payload, "updated_at"),
+        ],
+    )?;
+    conn.execute(
+        "DELETE FROM staff_store_assignments WHERE user_id = ?1",
+        params![user_id],
+    )?;
+    let store_ids = payload
+        .get("store_ids")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let store_codes = payload
+        .get("store_codes")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    for (index, store_id) in store_ids.iter().enumerate() {
+        let Some(id) = store_id.as_i64() else {
+            continue;
+        };
+        let code = store_codes
+            .get(index)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        conn.execute(
+            "INSERT OR REPLACE INTO staff_store_assignments (user_id, store_id, store_code)
+             VALUES (?1, ?2, ?3)",
+            params![user_id, id, code],
+        )?;
+    }
+    Ok(())
+}
+
 enum InventoryMutation {
     Delta {
         variant_id: String,
@@ -181,6 +243,49 @@ fn auth_headers(token: &str) -> reqwest::header::HeaderMap {
     headers
 }
 
+pub fn is_storage_token(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "" | "storage" | "warehouse" | "central" | "unassigned" | "null" | "none"
+    )
+}
+
+/// Server location key for register/pull/push: `"storage"` or the retail store id.
+pub fn location_key(store_id: &str, store_code: &str) -> String {
+    let id = store_id.trim();
+    let code = store_code.trim();
+    let id_storage = is_storage_token(id);
+    let code_storage = is_storage_token(code);
+    if id_storage && code_storage {
+        return "storage".to_string();
+    }
+    if !id.is_empty() && !id_storage {
+        return id.to_string();
+    }
+    code.to_string()
+}
+
+pub fn storage_bound_store() -> BoundStore {
+    BoundStore {
+        id: "storage".to_string(),
+        code: "STORAGE".to_string(),
+        name: "Main Storage".to_string(),
+    }
+}
+
+fn is_storage_terminal(local_store_id: &str, local_store_code: &str) -> bool {
+    is_storage_token(local_store_id) || is_storage_token(local_store_code)
+}
+
+fn json_is_storage_id(value: Option<&Value>) -> bool {
+    match value {
+        None => true,
+        Some(Value::Null) => true,
+        Some(Value::String(text)) => is_storage_token(text),
+        _ => false,
+    }
+}
+
 pub struct BoundStore {
     pub id: String,
     pub code: String,
@@ -195,9 +300,10 @@ pub fn login(api_url: &str, username: &str, password: &str) -> PosResult<String>
         .send()?;
     if !response.status().is_success() {
         let text = response.text().unwrap_or_default();
-        return Err(PosError::msg(format!(
-            "Login failed. Check username/password. {text}"
-        )));
+        return Err(PosError::from_http_body(
+            "Login failed. Check the username and password.",
+            &text,
+        ));
     }
     let body: Value = response.json()?;
     body.get("token")
@@ -218,6 +324,46 @@ pub fn resolve_store_by_code(
             store_code.trim()
         ))
     })
+}
+
+pub fn register_device_for_onboarding(
+    api_url: &str,
+    token: &str,
+    store_id: &str,
+    device_id: &str,
+) -> PosResult<(String, i64)> {
+    let url = format!("{}/api/sync/register/", api_url.trim_end_matches('/'));
+    let response = client()
+        .post(url)
+        .headers(auth_headers(token))
+        .json(&json!({
+            "store_id": location_key(store_id, store_id),
+            "device_id": device_id,
+            "app_version": env!("CARGO_PKG_VERSION"),
+        }))
+        .send()?;
+    let status = response.status();
+    let body = response.text()?;
+    if !status.is_success() {
+        return Err(PosError::from_http_body(
+            "Could not register this terminal with ClothStock.",
+            &body,
+        ));
+    }
+
+    let body: Value = serde_json::from_str(&body)?;
+    let device_secret = body
+        .get("device_secret")
+        .and_then(Value::as_str)
+        .filter(|secret| !secret.is_empty())
+        .ok_or_else(|| PosError::msg("sync/register did not return a device secret"))?
+        .to_owned();
+    let latest_seq = body
+        .get("latest_seq")
+        .and_then(Value::as_i64)
+        .filter(|seq| *seq >= 0)
+        .ok_or_else(|| PosError::msg("sync/register returned an invalid latest_seq"))?;
+    Ok((device_secret, latest_seq))
 }
 
 fn find_store_by_code(stores: &[Value], store_code: &str) -> Option<BoundStore> {
@@ -251,12 +397,22 @@ pub(crate) fn apply_server_event(
     local_store_code: &str,
 ) -> PosResult<()> {
     let payload = &event.payload;
-    if event.is_inventory_event()
-        && !event_targets_this_store(event, local_store_id, local_store_code)
+    if event.event_type == "LEDGER_STOCK_ADJUSTMENT"
+        && !should_apply_inventory_event(event, local_store_id, local_store_code)
     {
+        eprintln!(
+            "[sync] skipped unscoped or foreign ledger stock adjustment: seq_id={}, store={}",
+            event.seq_id,
+            event.store.as_ref().unwrap_or(&Value::Null)
+        );
         return Ok(());
     }
     if event.is_inventory_event() {
+        if !should_apply_inventory_event(event, local_store_id, local_store_code)
+            && event.event_type != "STOCK_TRANSFER"
+        {
+            return Ok(());
+        }
         return apply_inventory_mutation(conn, event, local_store_id, local_store_code);
     }
 
@@ -335,6 +491,9 @@ pub(crate) fn apply_server_event(
                 conn.execute("DELETE FROM variants WHERE id = ?1", params![id])?;
             }
         }
+        "USER_CREATED" | "USER_UPDATED" | "USER_STORES_UPDATED" => {
+            upsert_staff_user(conn, &payload)?;
+        }
         _ => {}
     }
     Ok(())
@@ -346,8 +505,8 @@ fn apply_inventory_mutation(
     local_store_id: &str,
     local_store_code: &str,
 ) -> PosResult<()> {
-    if !event_targets_this_store(event, local_store_id, local_store_code) {
-        return Ok(());
+    if event.event_type == "STOCK_TRANSFER" {
+        return apply_stock_transfer(conn, event, local_store_id, local_store_code);
     }
 
     let Some(mutation) = InventoryMutation::parse(&event.payload)? else {
@@ -403,11 +562,142 @@ fn apply_inventory_mutation(
     Ok(())
 }
 
+fn apply_stock_transfer(
+    conn: &Connection,
+    event: &ServerEvent,
+    local_store_id: &str,
+    local_store_code: &str,
+) -> PosResult<()> {
+    let payload = &event.payload;
+    let variant_id = payload
+        .get("variant_id")
+        .map(|value| match value {
+            Value::String(value) => value.clone(),
+            Value::Number(value) => value.to_string(),
+            _ => String::new(),
+        })
+        .unwrap_or_default();
+    if variant_id.is_empty() {
+        return Err(PosError::msg(format!(
+            "Stock transfer event seq_id={} is missing variant_id.",
+            event.seq_id
+        )));
+    }
+
+    let signed_delta = if transfer_endpoint_matches(
+        payload,
+        "from_store_id",
+        "from_store_code",
+        local_store_id,
+        local_store_code,
+    ) {
+        let quantity = inventory_integer(payload, "delta")?
+            .and_then(i64::checked_abs)
+            .ok_or_else(|| {
+                PosError::msg(format!(
+                    "Stock transfer event seq_id={} is missing a valid integer delta.",
+                    event.seq_id
+                ))
+            })?;
+        Some(quantity.checked_neg().ok_or_else(|| {
+            PosError::msg(format!(
+                "Stock transfer event seq_id={} has an unrepresentable delta.",
+                event.seq_id
+            ))
+        })?)
+    } else if transfer_endpoint_matches(
+        payload,
+        "to_store_id",
+        "to_store_code",
+        local_store_id,
+        local_store_code,
+    ) {
+        Some(
+            inventory_integer(payload, "delta")?
+                .and_then(i64::checked_abs)
+                .ok_or_else(|| {
+                    PosError::msg(format!(
+                        "Stock transfer event seq_id={} is missing a valid integer delta.",
+                        event.seq_id
+                    ))
+                })?,
+        )
+    } else {
+        None
+    };
+
+    let Some(signed_delta) = signed_delta else {
+        eprintln!(
+            "[sync] skipped stock transfer not involving this store: seq_id={}, store_id={}",
+            event.seq_id, local_store_id
+        );
+        return Ok(());
+    };
+
+    conn.execute(
+        "INSERT INTO store_inventory (variant_id, quantity_on_hand, updated_at)
+         VALUES (?1, ?2, datetime('now'))
+         ON CONFLICT(variant_id) DO UPDATE SET
+            quantity_on_hand = store_inventory.quantity_on_hand + excluded.quantity_on_hand,
+            updated_at = datetime('now')",
+        params![variant_id, signed_delta],
+    )?;
+    Ok(())
+}
+
+fn transfer_endpoint_matches(
+    payload: &Value,
+    store_id_key: &str,
+    store_code_key: &str,
+    local_store_id: &str,
+    local_store_code: &str,
+) -> bool {
+    let store_id = payload.get(store_id_key);
+    if is_storage_terminal(local_store_id, local_store_code) && json_is_storage_id(store_id) {
+        return true;
+    }
+    let store_id = store_id.filter(|value| !value.is_null());
+    if let Some(store_id) = store_id {
+        return store_id
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| store_id.as_i64().map(|id| id.to_string()))
+            .is_some_and(|id| !local_store_id.is_empty() && id == local_store_id);
+    }
+
+    payload
+        .get(store_code_key)
+        .and_then(Value::as_str)
+        .is_some_and(|code| {
+            !local_store_code.is_empty() && code.eq_ignore_ascii_case(local_store_code)
+        })
+}
+
+fn should_apply_inventory_event(
+    event: &ServerEvent,
+    local_store_id: &str,
+    local_store_code: &str,
+) -> bool {
+    if is_storage_terminal(local_store_id, local_store_code) {
+        return event.store.as_ref().is_none_or(Value::is_null)
+            || json_is_storage_id(event.payload.get("store_id"))
+            || event
+                .payload
+                .get("store_code")
+                .and_then(Value::as_str)
+                .is_some_and(is_storage_token);
+    }
+    event_targets_this_store(event, local_store_id, local_store_code)
+}
+
 fn event_targets_this_store(
     event: &ServerEvent,
     local_store_id: &str,
     local_store_code: &str,
 ) -> bool {
+    if is_storage_terminal(local_store_id, local_store_code) {
+        return should_apply_inventory_event(event, local_store_id, local_store_code);
+    }
     if local_store_id.is_empty() {
         return false;
     }
@@ -474,9 +764,7 @@ fn bootstrap_catalog(
             upsert_variant(conn, &variant)?;
         }
     }
-    if !store_id.is_empty() {
-        refresh_inventory(conn, api_url, token, store_id)?;
-    }
+    refresh_inventory(conn, api_url, token, store_id)?;
     Ok(imported)
 }
 
@@ -486,7 +774,11 @@ fn refresh_inventory(
     token: &str,
     store_id: &str,
 ) -> PosResult<()> {
-    let path = format!("/api/inventory/?store={store_id}");
+    let path = if is_storage_token(store_id) {
+        "/api/inventory/storage/".to_string()
+    } else {
+        format!("/api/inventory/?store={store_id}")
+    };
     let rows = fetch_paginated(api_url, token, &path)?;
     for row in rows {
         let variant_id = row
@@ -597,10 +889,11 @@ fn fetch_paginated(api_url: &str, token: &str, path: &str) -> PosResult<Vec<Valu
     for _ in 0..50 {
         let response = client().get(&url).headers(auth_headers(token)).send()?;
         if !response.status().is_success() {
-            return Err(PosError::msg(format!(
-                "Failed to fetch {path}: HTTP {}",
-                response.status()
-            )));
+            let body = response.text().unwrap_or_default();
+            return Err(PosError::from_http_body(
+                "Could not load catalog from ClothStock.",
+                &body,
+            ));
         }
         let body: Value = response.json()?;
         if let Some(results) = body.get("results").and_then(|v| v.as_array()) {
@@ -649,12 +942,22 @@ pub(crate) fn json_bool(value: &Value, key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_server_event, event_targets_this_store, find_store_by_code, ServerEvent};
+    use super::{
+        apply_server_event, event_targets_this_store, find_store_by_code, location_key, ServerEvent,
+    };
     use rusqlite::Connection;
     use serde_json::{json, Value};
 
     fn parse_event(value: &Value) -> ServerEvent {
         ServerEvent::parse(value).unwrap()
+    }
+
+    #[test]
+    fn location_key_uses_storage_when_unbound() {
+        assert_eq!(location_key("", ""), "storage");
+        assert_eq!(location_key("storage", "STORAGE"), "storage");
+        assert_eq!(location_key("12", "SUMMIT-01"), "12");
+        assert_eq!(location_key("", "SUMMIT-01"), "SUMMIT-01");
     }
 
     #[test]
@@ -680,6 +983,24 @@ mod tests {
         })];
 
         assert!(find_store_by_code(&stores, "Soho Flagship").is_none());
+    }
+
+    #[test]
+    fn inventory_events_for_storage_target_a_storage_terminal() {
+        let event = parse_event(&json!({
+            "seq_id": 25,
+            "store": null,
+            "event_type": "INVENTORY_DELTA",
+            "payload": {
+                "store_id": null,
+                "store_code": "STORAGE",
+                "variant_id": "variant-1",
+                "delta": -1
+            }
+        }));
+
+        assert!(event_targets_this_store(&event, "storage", "STORAGE"));
+        assert!(event_targets_this_store(&event, "", ""));
     }
 
     #[test]
@@ -717,7 +1038,7 @@ mod tests {
     }
 
     #[test]
-    fn skips_foreign_inventory_event_and_processes_next_event() {
+    fn applies_foreign_and_storage_inventory_events_and_processes_next_event() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "CREATE TABLE categories (
@@ -726,6 +1047,11 @@ mod tests {
                 code TEXT,
                 description TEXT,
                 is_active INTEGER
+            );
+            CREATE TABLE store_inventory (
+                variant_id TEXT PRIMARY KEY,
+                quantity_on_hand INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT
             );",
         )
         .unwrap();
@@ -735,21 +1061,95 @@ mod tests {
             "event_type": "INVENTORY_DELTA",
             "payload": {"variant_id": "variant-1", "delta": -1}
         });
-        let next_event = json!({
+        let storage_transfer = json!({
             "seq_id": 26,
+            "store": null,
+            "store_code": "STORAGE",
+            "event_type": "STOCK_TRANSFER",
+            "payload": {
+                "from_store_id": null,
+                "from_store_code": "STORAGE",
+                "to_store_id": 12,
+                "to_store_code": "STORE-1",
+                "variant_id": "variant-1",
+                "delta": 2,
+                "from_balance": 0,
+                "to_balance": 5
+            }
+        });
+        let next_event = json!({
+            "seq_id": 27,
             "store": null,
             "event_type": "CATEGORY_CREATED",
             "payload": {"id": 7, "name": "Tops", "code": "TOP", "is_active": true}
         });
 
-        assert!(apply_server_event(&conn, &parse_event(&event), "12", "STORE-1").is_ok());
+        conn.execute(
+            "INSERT INTO store_inventory (variant_id, quantity_on_hand) VALUES ('variant-1', 4)",
+            [],
+        )
+        .unwrap();
+        apply_server_event(&conn, &parse_event(&event), "12", "STORE-1").unwrap();
+        apply_server_event(&conn, &parse_event(&storage_transfer), "12", "STORE-1").unwrap();
         assert!(apply_server_event(&conn, &parse_event(&next_event), "12", "STORE-1").is_ok());
+        let quantity: i64 = conn
+            .query_row(
+                "SELECT quantity_on_hand FROM store_inventory WHERE variant_id = 'variant-1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(quantity, 5);
         let category_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM categories WHERE id = 7", [], |row| {
                 row.get(0)
             })
             .unwrap();
         assert_eq!(category_count, 1);
+    }
+
+    #[test]
+    fn subtracts_transfer_delta_from_source_store() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE store_inventory (
+                variant_id TEXT PRIMARY KEY,
+                quantity_on_hand INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT
+            );
+            INSERT INTO store_inventory (variant_id, quantity_on_hand)
+                VALUES ('3f5ad230-e321-42e3-bc6a-24a4c3fd2951', 10);",
+        )
+        .unwrap();
+        let event = parse_event(&json!({
+            "seq_id": 26,
+            "store": null,
+            "store_code": "STORAGE",
+            "event_type": "STOCK_TRANSFER",
+            "payload": {
+                "delta": 5,
+                "store_id": null,
+                "store_code": "STORAGE",
+                "to_balance": 5,
+                "variant_id": "3f5ad230-e321-42e3-bc6a-24a4c3fd2951",
+                "to_store_id": null,
+                "variant_sku": "CHS-2867-BLA-2XL",
+                "from_balance": 5,
+                "from_store_id": 1,
+                "to_store_code": "STORAGE",
+                "from_store_code": "SUMMIT-01"
+            }
+        }));
+        apply_server_event(&conn, &event, "1", "SUMMIT-01").unwrap();
+
+        let quantity: i64 = conn
+            .query_row(
+                "SELECT quantity_on_hand FROM store_inventory WHERE variant_id = '3f5ad230-e321-42e3-bc6a-24a4c3fd2951'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(quantity, 5);
     }
 
     #[test]
@@ -888,6 +1288,47 @@ mod tests {
     }
 
     #[test]
+    fn skips_foreign_and_unscoped_ledger_stock_adjustments() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE store_inventory (
+                variant_id TEXT PRIMARY KEY,
+                quantity_on_hand INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT
+            );
+            INSERT INTO store_inventory (variant_id, quantity_on_hand)
+                VALUES ('variant-1', 10);",
+        )
+        .unwrap();
+
+        for event in [
+            json!({
+                "seq_id": 39,
+                "store": null,
+                "event_type": "LEDGER_STOCK_ADJUSTMENT",
+                "payload": {"variant_id": "variant-1", "delta": 5}
+            }),
+            json!({
+                "seq_id": 40,
+                "store": 19,
+                "event_type": "LEDGER_STOCK_ADJUSTMENT",
+                "payload": {"variant_id": "variant-1", "delta": 5}
+            }),
+        ] {
+            apply_server_event(&conn, &parse_event(&event), "12", "STORE-1").unwrap();
+        }
+
+        let quantity: i64 = conn
+            .query_row(
+                "SELECT quantity_on_hand FROM store_inventory WHERE variant_id = 'variant-1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(quantity, 10);
+    }
+
+    #[test]
     fn applies_matching_absolute_snapshot_including_zero_and_updated_at() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
@@ -928,7 +1369,7 @@ mod tests {
     }
 
     #[test]
-    fn does_not_apply_storage_level_absolute_snapshot_to_store_inventory() {
+    fn applies_storage_level_absolute_snapshot() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "CREATE TABLE store_inventory (
@@ -962,7 +1403,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(quantity, 7);
+        assert_eq!(quantity, 0);
     }
 
     #[test]

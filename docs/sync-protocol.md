@@ -5,17 +5,28 @@
 ClothPos uses authenticated, signed event pushes and registered-device-scoped
 server-event pulls:
 
+Onboarding imports the current catalog and store inventory, registers the POS
+device, then initializes its local `last_applied_seq` to the server's latest
+event sequence visible to that store. This prevents the initial inventory
+snapshot from being followed by replay of historical inventory deltas.
+
 1. `POST /api/sync/register/` registers `(store_id, device_id)` and returns its
-   HMAC key. The user must be assigned to that store.
+   HMAC key and `latest_seq` checkpoint. The user must be assigned to that
+   store.
 2. `POST /api/sync/push/` sends the signed local outbox. The server validates
    the signature and store assignment, processes event UUIDs idempotently, and
    returns the accepted `acked_event_ids`.
 3. ClothPos marks only those acknowledged local events `SYNCED`.
 4. `GET /api/sync/pull/?device_id=<id>&after_seq=<seq>&limit=500` derives the
    store from the registered device and authenticated user's store assignment.
-   It returns only that store's events and global events, in ascending
-   `seq_id` order. Warehouse events also have a null store FK, so events marked
-   with `payload.store_code: "STORAGE"` are explicitly excluded.
+   It returns that store's events and all events with a null store FK—including
+   global catalog events and warehouse (`payload.store_code: "STORAGE"`)
+   inventory events, plus transfers where the store is the source—in ascending
+   `seq_id` order. For `STOCK_TRANSFER`, a POS subtracts `delta` when its store
+   is `from_store_id` and adds it when its store is `to_store_id`; event
+   sequence checkpoints prevent applying a transfer twice. POS clients skip
+   `LEDGER_STOCK_ADJUSTMENT` events when the event's store is null or belongs to
+   a different store.
 5. Each event page and the client's applied cursor are committed together in
    SQLite. After pulling, `POST /api/sync/state/` reports the client's cursor.
 

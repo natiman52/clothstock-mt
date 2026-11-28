@@ -99,14 +99,11 @@ pub fn login_server(
 #[tauri::command]
 pub fn logout_server(state: State<DbState>) -> PosResult<TerminalSettings> {
     let db = conn(&state);
-    set_setting(&db, "auth_token", "")?;
-    let mut settings = load_settings(&db)?;
-    settings.auth_token.clear();
-    Ok(settings)
+    onboarding::logout_for_store_change(&db)
 }
 
 #[tauri::command]
-pub fn seed_demo_catalog(state: State<DbState>) -> PosResult<usize> {
+pub fn seed_demo_catalog(_state: State<DbState>) -> PosResult<usize> {
     Ok(0)
 }
 
@@ -134,8 +131,11 @@ const VARIANT_SELECT: &str = "
            COALESCE(i.quantity_on_hand, 0), v.is_active
     FROM variants v
     JOIN products p ON p.id = v.product_id
+    LEFT JOIN categories c ON c.id = p.category_id
     LEFT JOIN store_inventory i ON i.variant_id = v.id
 ";
+const ACTIVE_CATALOG: &str =
+    "v.is_active = 1 AND p.is_active = 1 AND (c.id IS NULL OR c.is_active = 1)";
 
 #[tauri::command]
 pub fn lookup_variant(state: State<DbState>, query: String) -> PosResult<Option<CatalogVariant>> {
@@ -146,7 +146,7 @@ pub fn lookup_variant(state: State<DbState>, query: String) -> PosResult<Option<
     }
     let sql = format!(
         "{VARIANT_SELECT}
-         WHERE v.barcode = ?1 OR v.sku = ?1 COLLATE NOCASE
+         WHERE {ACTIVE_CATALOG} AND (v.barcode = ?1 OR v.sku = ?1 COLLATE NOCASE)
          LIMIT 1"
     );
     let found = db.query_row(&sql, params![q], map_variant).optional()?;
@@ -159,11 +159,11 @@ pub fn search_catalog(state: State<DbState>, query: String) -> PosResult<Vec<Cat
     let q = query.trim();
     let like = format!("%{}%", q);
     let sql = if q.is_empty() {
-        format!("{VARIANT_SELECT} WHERE v.is_active = 1 ORDER BY p.name, v.size LIMIT 80")
+        format!("{VARIANT_SELECT} WHERE {ACTIVE_CATALOG} ORDER BY p.name, v.size LIMIT 80")
     } else {
         format!(
             "{VARIANT_SELECT}
-             WHERE v.is_active = 1 AND (
+             WHERE {ACTIVE_CATALOG} AND (
                 v.sku LIKE ?1 COLLATE NOCASE
                 OR v.barcode LIKE ?1
                 OR p.name LIKE ?1 COLLATE NOCASE
@@ -367,6 +367,18 @@ pub fn cart_add(
 
     if !variant.is_active {
         return Err(PosError::msg("This SKU is inactive and cannot be sold."));
+    }
+    let product_active: i64 = db
+        .query_row(
+            "SELECT COALESCE(is_active, 1) FROM products WHERE id = ?1",
+            params![variant.product_id],
+            |row| row.get(0),
+        )
+        .unwrap_or(1);
+    if product_active != 1 {
+        return Err(PosError::msg(
+            "This product is deactivated and cannot be sold.",
+        ));
     }
 
     let already: i64 = db
@@ -606,11 +618,16 @@ pub fn checkout(
 
     let event_id = Uuid::new_v4().to_string();
     let store_id = get_setting(&tx, "store_id")?;
-    let store_ref = if !store_code.is_empty() {
-        store_code
-    } else {
-        store_id.clone()
-    };
+    let store_ref =
+        if crate::sync::is_storage_token(&store_id) && crate::sync::is_storage_token(&store_code) {
+            "storage".to_string()
+        } else if !store_code.is_empty() {
+            store_code.clone()
+        } else if store_id.is_empty() {
+            "storage".to_string()
+        } else {
+            store_id.clone()
+        };
     let payload = serde_json::json!({
         "timestamp": sold_at,
         "sale_id": sale_id,
@@ -624,7 +641,7 @@ pub fn checkout(
         "items": sync_items,
         "sale_record": {
             "id": sale_id,
-            "store": store_id,
+            "store": store_ref,
             "receipt_number": receipt,
             "sold_at": sold_at,
             "payment_method": method,

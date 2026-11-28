@@ -15,7 +15,6 @@ export default function OnboardingPage() {
   const [errorMessage, setErrorMessage] = useState('');
 
   function validate() {
-    if (!storeCode.trim()) return 'Store code is required.';
     if (!username.trim()) return 'Username is required.';
     if (password.length < MIN_PASSWORD_LEN) {
       return `Password must be at least ${MIN_PASSWORD_LEN} characters.`;
@@ -79,7 +78,7 @@ export default function OnboardingPage() {
           </div>
 
           <p className="font-body-sm text-on-surface-variant mb-space-md relative z-10">
-            This screen appears once. After enrollment this terminal opens straight into checkout — no daily login.
+            Bind this terminal to a retail store, or leave the store code blank for Main Storage. After enrollment it opens checkout until you sign out to change store.
           </p>
 
           {errorMessage && (
@@ -91,20 +90,19 @@ export default function OnboardingPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-space-md relative z-10">
             <label className="flex flex-col gap-1">
-              <span className="font-label-sm text-outline uppercase tracking-wider">Store code</span>
+              <span className="font-label-sm text-outline uppercase tracking-wider">Store code (optional)</span>
               <input
                 value={storeCode}
                 onChange={(e) => setStoreCode(e.target.value)}
-                required
                 autoFocus
                 autoCapitalize="characters"
                 autoComplete="off"
                 className="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/40"
-                placeholder="SOHO01"
+                placeholder="Leave empty for Main Storage"
               />
             </label>
             <p className="-mt-2 font-label-sm text-on-surface-variant">
-              Enter the code of an existing store assigned to your ClothStock account.
+              Leave blank to enroll against central warehouse inventory (store=null). Enter a retail store code to bind this terminal to a branch.
             </p>
             <label className="flex flex-col gap-1">
               <span className="font-label-sm text-outline uppercase tracking-wider">Username</span>
