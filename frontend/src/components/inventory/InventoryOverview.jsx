@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 function stockState(quantity) {
   if (quantity < 0) return { label: 'Negative balance', style: 'bg-error-container text-on-error-container' };
   if (quantity === 0) return { label: 'Out of stock', style: 'bg-error-container text-on-error-container' };
@@ -7,6 +9,8 @@ function stockState(quantity) {
 
 export default function InventoryOverview({
   rows,
+  attentionRows = [],
+  summary = {},
   stores,
   categories,
   storeId,
@@ -27,9 +31,11 @@ export default function InventoryOverview({
   onAdjust,
   selectedRowId,
 }) {
-  const totalUnits = rows.reduce((total, row) => total + row.quantity, 0);
-  const lowStock = rows.filter((row) => row.quantity > 0 && row.quantity <= 5).length;
-  const outOfStock = rows.filter((row) => row.quantity <= 0).length;
+  const [attentionOpen, setAttentionOpen] = useState(false);
+  const totalUnits = summary.totalUnits ?? rows.reduce((total, row) => total + row.quantity, 0);
+  const skuCount = summary.skuCount ?? rows.length;
+  const lowStock = summary.attentionLow ?? rows.filter((row) => row.quantity > 0 && row.quantity <= 5).length;
+  const outOfStock = summary.attentionOut ?? rows.filter((row) => row.quantity <= 0).length;
 
   return (
     <section className="overflow-hidden rounded-xl border border-outline-variant/30 bg-surface-container-lowest shadow-sm">
@@ -51,10 +57,46 @@ export default function InventoryOverview({
       </div>
 
       <div className="grid grid-cols-1 gap-3 border-b border-outline-variant/20 bg-surface-container-low/40 p-space-md sm:grid-cols-3">
-        <Summary label="SKUs on this page" value={rows.length} />
-        <Summary label="Units on this page" value={totalUnits} />
+        <Summary label="Active SKUs" value={skuCount} />
+        <Summary label="Units in stock" value={totalUnits} />
         <Summary label="Needs attention" value={`${lowStock} low · ${outOfStock} out`} />
       </div>
+
+      {attentionRows.length > 0 && (
+        <div className="border-b border-outline-variant/20 p-space-md">
+          <button
+            type="button"
+            onClick={() => setAttentionOpen((open) => !open)}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <span className="font-semibold text-on-surface">Needs attention</span>
+            <span className="text-sm text-on-surface-variant">
+              {attentionOpen ? 'Hide' : 'View all'} · {attentionRows.length}
+              {summary.attentionHasMore ? '+' : ''} items
+            </span>
+          </button>
+          {attentionOpen && (
+            <ul className="mt-3 max-h-72 space-y-1 overflow-y-auto">
+              {attentionRows.map((row) => {
+                const status = stockState(row.quantity);
+                return (
+                  <li key={`attn-${row.id}`} className="flex items-center justify-between gap-2 rounded-lg bg-surface-container-lowest px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-sm font-bold">{row.sku}</p>
+                      <p className="truncate text-xs text-on-surface-variant">{row.name} · {row.storeName}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${status.style}`}>{status.label}</span>
+                      <span className="font-mono text-sm font-bold">{row.quantity}</span>
+                      <button type="button" onClick={() => onAdjust(row)} className="rounded-lg border border-outline-variant/50 px-2 py-1 text-xs font-semibold">Adjust</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 border-b border-outline-variant/20 p-space-md md:grid-cols-4">
         <label className="flex flex-col gap-1 font-label-sm font-semibold text-on-surface">
@@ -78,7 +120,7 @@ export default function InventoryOverview({
             <option value="storage">Central storage</option>
             {stores.map((store) => (
               <option key={store.id} value={String(store.id)}>
-                {store.name}{store.is_warehouse ? ' (Warehouse)' : ''}
+                {store.name}
               </option>
             ))}
           </select>

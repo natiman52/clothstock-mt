@@ -9,9 +9,8 @@ export function DashboardPage() {
   const { activeStore, setActiveStore, storesList } = useStore();
   const location = useLocation();
   const queryClient = useQueryClient();
-
   const [isRefreshing, setIsRefreshing] = useState(false);
-
+  
   // Quick count lookups for badges in the navigation
   const { data: productsData } = useQuery({
     queryKey: ['products'],
@@ -74,7 +73,7 @@ export function DashboardPage() {
     },
     {
       to: '/stores',
-      label: 'Stores & Hubs',
+      label: 'Stores',
       icon: 'storefront',
       badge: null,
       isActive: location.pathname.startsWith('/stores'),
@@ -89,6 +88,13 @@ export function DashboardPage() {
         </span>
       ),
       isActive: location.pathname.startsWith('/staff'),
+    },
+    {
+      to: '/sales',
+      label: 'Sales',
+      icon: 'receipt_long',
+      badge: null,
+      isActive: location.pathname.startsWith('/sales'),
     },
     {
       to: '/ledger',
@@ -171,9 +177,9 @@ export function DashboardPage() {
         <div className="p-space-md border-t border-outline-variant/30 bg-surface-container-lowest flex flex-col gap-space-sm">
           <div className="flex items-center justify-between px-space-xs">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-label-md font-bold shrink-0">
+              <NavLink to={`/staff/${user?.id}`} className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-label-md font-bold shrink-0">
                 {user?.username ? user.username.slice(0, 2).toUpperCase() : 'DV'}
-              </div>
+              </NavLink>
               <div className="flex flex-col min-w-0">
                 <span className="font-headline-sm text-[13px] leading-tight text-on-surface truncate">
                   {user?.username || 'Devon Vance'}
@@ -224,10 +230,11 @@ export function DashboardPage() {
                   onChange={(e) => setActiveStore(e.target.value)}
                   className="bg-surface-container-low border border-outline-variant/40 rounded py-1 pl-2 pr-7 font-label-md text-label-md sm:text-body-md text-on-surface appearance-none focus:outline-none focus:border-secondary transition-colors cursor-pointer max-w-[200px] sm:max-w-none truncate font-medium"
                 >
-                  <option value="all">All Store Nodes ({storesList.length} Stores)</option>
+                  <option value="all">All locations</option>
+                  <option value="storage">Central storage</option>
                   {storesList.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.code} — {s.name}{s.is_warehouse ? ' [Warehouse]' : ''}
+                      {s.code} — {s.name}
                     </option>
                   ))}
                 </select>

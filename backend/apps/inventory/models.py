@@ -45,7 +45,7 @@ class Store(models.Model):
     phone = models.CharField(max_length=50, blank=True, default='')
     is_warehouse = models.BooleanField(
         default=False,
-        help_text='True if this location is a central warehouse or storage facility.'
+        help_text='Deprecated. Central warehouse inventory uses StoreInventory.store=NULL, not this flag.',
     )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -57,7 +57,7 @@ class Store(models.Model):
         verbose_name_plural = 'Stores'
 
     def __str__(self):
-        tag = ' [Warehouse]' if self.is_warehouse else ''
+        tag = ''
         return f"{self.name} ({self.code}){tag}"
 
 
@@ -275,7 +275,10 @@ class SyncEvent(models.Model):
     store = models.ForeignKey(
         Store,
         on_delete=models.CASCADE,
-        related_name='sync_events'
+        null=True,
+        blank=True,
+        related_name='sync_events',
+        help_text='Null when the event was produced by a central-warehouse (store=null) POS.',
     )
     event_type = models.CharField(max_length=100, db_index=True)
     payload = models.JSONField(default=dict)
@@ -298,12 +301,20 @@ class SyncEvent(models.Model):
         ]
 
     def __str__(self):
-        return f"SyncEvent {self.event_id} ({self.store.code}) [{self.status}] {self.event_type}"
+        location = self.store.code if self.store else 'STORAGE'
+        return f"SyncEvent {self.event_id} ({location}) [{self.status}] {self.event_type}"
 
 
 class StoreSyncState(models.Model):
-    """Last known sync state and per-device signing key for one store terminal."""
-    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name='sync_states')
+    """Last known sync state and per-device signing key for one store or warehouse terminal."""
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='sync_states',
+        help_text='Null for a POS enrolled against central warehouse (store=null) inventory.',
+    )
     device_id = models.CharField(max_length=128)
     device_secret = models.CharField(max_length=128)
     app_version = models.CharField(max_length=64, blank=True, default='')
@@ -314,12 +325,22 @@ class StoreSyncState(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=['store', 'device_id'], name='unique_store_sync_device'),
+            models.UniqueConstraint(
+                fields=['store', 'device_id'],
+                name='unique_store_sync_device',
+                condition=models.Q(store__isnull=False),
+            ),
+            models.UniqueConstraint(
+                fields=['device_id'],
+                name='unique_storage_sync_device',
+                condition=models.Q(store__isnull=True),
+            ),
         ]
         indexes = [models.Index(fields=['store', 'last_seen_at'])]
 
     def __str__(self):
-        return f"{self.store.code} / {self.device_id}"
+        location = self.store.code if self.store else 'STORAGE'
+        return f"{location} / {self.device_id}"
 
 
 class StockLedgerEntry(models.Model):
@@ -449,7 +470,10 @@ class Sale(models.Model):
     store = models.ForeignKey(
         Store,
         on_delete=models.CASCADE,
-        related_name='sales'
+        null=True,
+        blank=True,
+        related_name='sales',
+        help_text='Null for sales made in central warehouse (store=null) POS mode.',
     )
     # Optional link to the SyncEvent batch that brought this sale in
     sync_event = models.ForeignKey(
@@ -507,7 +531,8 @@ class Sale(models.Model):
 
     def __str__(self):
         receipt = self.receipt_number or str(self.id)[:8]
-        return f"Sale {receipt} @ {self.store.code} — {self.total_amount} ({self.status})"
+        location = self.store.code if self.store else 'STORAGE'
+        return f"Sale {receipt} @ {location} — {self.total_amount} ({self.status})"
 
 
 class SaleItem(models.Model):

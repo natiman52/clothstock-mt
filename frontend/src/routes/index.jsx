@@ -18,6 +18,8 @@
  *   ├── categories        → CategoriesPage
  *   ├── stores            → StoresPage
  *   ├── inventory         → InventoryAdjustPage
+ *   ├── sales             → SalesPage
+ *   │   └── :saleId       → SaleDetailPage
  *   └── ledger            → LedgerPage
  * *                       → 404 / redirect to /
  */
@@ -43,6 +45,8 @@ import CreateVariantPage   from '../pages/CreateVariantPage';
 import InventoryAdjustPage from '../pages/InventoryAdjustPage';
 import InventoryWorkflowPage from '../pages/InventoryWorkflowPage';
 import SyncExportPage      from '../pages/SyncExportPage';
+import SalesPage           from '../pages/SalesPage';
+import SaleDetailPage      from '../pages/SaleDetailPage';
 
 export default function AppRoutes() {
   return (
@@ -68,6 +72,8 @@ export default function AppRoutes() {
           <Route path="stores" element={<StoresPage />} />
           <Route path="inventory" element={<InventoryAdjustPage />} />
           <Route path="inventory/workflow" element={<InventoryWorkflowPage />} />
+          <Route path="sales" element={<SalesPage />} />
+          <Route path="sales/:saleId" element={<SaleDetailPage />} />
           <Route path="ledger" element={<LedgerPage />} />
           <Route element={<OwnerRoute />}>
             <Route path="sync" element={<SyncExportPage />} />

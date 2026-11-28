@@ -415,7 +415,7 @@ export default function AnalyticsPage() {
               <div key={st.id || st.name} className="space-y-1">
                 <div className="flex items-center justify-between font-label-sm text-label-sm">
                   <span className="font-semibold text-on-surface truncate max-w-[150px]">
-                    {st.name} {st.is_warehouse ? '📦' : ''}
+                    {st.name} {st.is_storage ? '📦' : ''}
                   </span>
                   <div className="flex items-center gap-2 font-mono">
                     <span className="font-semibold text-on-surface">{formatCurrency(st.revenue)}</span>

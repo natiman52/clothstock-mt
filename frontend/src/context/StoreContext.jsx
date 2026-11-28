@@ -44,7 +44,13 @@ export function StoreProvider({ children }) {
         id: 'all',
         name: 'All Store Nodes',
         code: 'ALL',
-        is_warehouse: false,
+      };
+    }
+    if (activeStore === 'storage' || activeStore === 'warehouse') {
+      return {
+        id: null,
+        name: 'Central storage',
+        code: 'STORAGE',
       };
     }
     const found = storesList.find(
@@ -55,7 +61,6 @@ export function StoreProvider({ children }) {
       id: activeStore,
       name: `Store #${activeStore}`,
       code: `STORE-${activeStore}`,
-      is_warehouse: false,
     };
   }, [activeStore, storesList]);
 

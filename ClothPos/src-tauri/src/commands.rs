@@ -9,6 +9,7 @@ use crate::sync;
 use crate::{background_sync, DbState};
 use rusqlite::{params, OptionalExtension};
 use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 fn conn<'a>(state: &'a State<'_, DbState>) -> std::sync::MutexGuard<'a, rusqlite::Connection> {
@@ -817,7 +818,37 @@ pub async fn export_sync_status(
     app: AppHandle,
     runtime: State<'_, background_sync::SyncRuntime>,
 ) -> PosResult<serde_json::Value> {
-    background_sync::export_status(&app, &runtime).await
+    let document = background_sync::export_status(&app, &runtime).await?;
+    let store_ref = document
+        .get("store_id")
+        .and_then(|value| value.as_str())
+        .unwrap_or("store");
+    let suggested = format!("clothstock-store-export-{store_ref}.json");
+    let picker = app.clone();
+    let chosen = tauri::async_runtime::spawn_blocking(move || {
+        picker
+            .dialog()
+            .file()
+            .set_title("Save store export")
+            .set_file_name(&suggested)
+            .add_filter("JSON", &["json"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|_| PosError::msg("Could not open the save dialog."))?;
+
+    let Some(file) = chosen else {
+        return Ok(serde_json::json!({ "cancelled": true, "saved": false }));
+    };
+    let path = file
+        .into_path()
+        .map_err(|_| PosError::msg("Could not use the selected save location."))?;
+    std::fs::write(&path, serde_json::to_vec_pretty(&document)?)?;
+    Ok(serde_json::json!({
+        "cancelled": false,
+        "saved": true,
+        "path": path.to_string_lossy(),
+    }))
 }
 
 #[tauri::command]

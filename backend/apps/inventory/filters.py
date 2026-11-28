@@ -3,6 +3,7 @@ from django.db import models
 from rest_framework import filters
 from rest_framework.exceptions import NotFound
 from .models import Store
+from .sync_service import is_storage_identifier
 
 logger = logging.getLogger(__name__)
 
@@ -10,20 +11,11 @@ logger = logging.getLogger(__name__)
 def resolve_store_from_request(request):
     """
     Extract and validate the active store from the request.
-    Sources checked:
-      1. HTTP header 'X-Store-ID' (case-insensitive via Django META 'HTTP_X_STORE_ID')
-      2. Query parameter 'store_id'
-      3. Query parameter 'store'
-
     Returns:
-      - None: when absent, empty, or 'all' (requests all stores / global scope)
-      - 'storage': when specifically requesting unassigned central warehouse storage ('storage', 'warehouse')
-      - Store instance: when matching store is found by integer ID or unique code
-
-    Raises:
-      - NotFound: 404 error if an explicit store identifier is provided but does not exist in the database
+      - None: when absent, empty, or 'all' (all retail stores + storage)
+      - 'storage': central warehouse (StoreInventory.store is NULL)
+      - Store instance: a retail store
     """
-    # `query_params` is a DRF attribute; fall back to `GET` for plain Django requests
     _qp = getattr(request, 'query_params', None) or request.GET
     store_val = (
         request.headers.get('X-Store-ID') or
@@ -36,13 +28,12 @@ def resolve_store_from_request(request):
         return None
 
     cleaned = str(store_val).strip().lower()
-    if cleaned in ('all', '', 'none', 'null', 'false'):
+    if cleaned in ('all', '', 'false'):
         return None
 
-    if cleaned in ('storage', 'warehouse', 'central', 'unassigned'):
+    if is_storage_identifier(store_val):
         return 'storage'
 
-    # Try numeric primary key
     if str(store_val).isdigit():
         store = Store.objects.filter(pk=int(store_val)).first()
     else:
@@ -56,77 +47,48 @@ def resolve_store_from_request(request):
 
 class StoreScopeFilterBackend(filters.BaseFilterBackend):
     """
-    Reusable global filter backend that automatically filters querysets by the active
-    store specified in X-Store-ID header or ?store_id= / ?store= query parameter.
-
-    Consistent Scoping Rules:
-      1. When a Store is specified:
-         - Models with a direct 'store' field (StoreInventory, StockLedgerEntry, Sale):
-           filters `store = resolved_store`
-         - Models with nested variants/inventory (Product):
-           filters to products with available stock in that store (`variants__store_inventories__store=resolved_store`)
-         - Models with variant inventories (Variant):
-           filters to variants available in that store (`store_inventories__store=resolved_store`)
-         - SaleItem:
-           filters `sale__store = resolved_store`
-
-      2. When 'storage' (Warehouse / Central Storage) is specified:
-         - Models with a direct 'store' field:
-           filters `store__isnull=True` or `store__is_warehouse=True`
-         - Product / Variant:
-           filters to items with quantity on hand in central storage (`store__isnull=True`)
-
-      3. When absent or 'all':
-         - If the view defines `exclude_storage_by_default = True`:
-           excludes unassigned storage (`store__isnull=False, store__is_warehouse=False`) so
-           warehouse products stay separated from regular store inventory.
-         - Otherwise returns the standard global queryset.
+    Scope querysets by X-Store-ID / ?store_id= / ?store=.
+    Central warehouse is always store__isnull=True (not is_warehouse).
     """
 
     def filter_queryset(self, request, queryset, view):
         resolved = resolve_store_from_request(request)
         model = queryset.model
+        storage_q = models.Q(store__isnull=True)
 
-        # ── 1. Specific Storage / Central Warehouse Scope ─────────────────────
         if resolved == 'storage':
             if hasattr(model, 'store'):
-                return queryset.filter(models.Q(store__isnull=True) | models.Q(store__is_warehouse=True))
-            elif hasattr(model, 'variants'):  # Product
+                return queryset.filter(storage_q)
+            if hasattr(model, 'variants'):
                 return queryset.filter(
-                    models.Q(variants__store_inventories__store__isnull=True) |
-                    models.Q(variants__store_inventories__store__is_warehouse=True),
-                    variants__store_inventories__quantity_on_hand__gt=0
+                    variants__store_inventories__store__isnull=True,
+                    variants__store_inventories__quantity_on_hand__gt=0,
                 ).distinct()
-            elif hasattr(model, 'store_inventories'):  # Variant
+            if hasattr(model, 'store_inventories'):
                 return queryset.filter(
-                    models.Q(store_inventories__store__isnull=True) |
-                    models.Q(store_inventories__store__is_warehouse=True),
-                    store_inventories__quantity_on_hand__gt=0
+                    store_inventories__store__isnull=True,
+                    store_inventories__quantity_on_hand__gt=0,
                 ).distinct()
             return queryset
 
-        # ── 2. Specific Store Scope ───────────────────────────────────────────
         if isinstance(resolved, Store):
             if hasattr(model, 'store'):
                 return queryset.filter(store=resolved)
-            elif hasattr(model, 'variants'):  # Product: styles available in this store
+            if hasattr(model, 'variants'):
                 return queryset.filter(
                     variants__store_inventories__store=resolved,
-                    variants__store_inventories__quantity_on_hand__gt=0
+                    variants__store_inventories__quantity_on_hand__gt=0,
                 ).distinct()
-            elif hasattr(model, 'store_inventories'):  # Variant: variants available in this store
+            if hasattr(model, 'store_inventories'):
                 return queryset.filter(
                     store_inventories__store=resolved,
-                    store_inventories__quantity_on_hand__gt=0
+                    store_inventories__quantity_on_hand__gt=0,
                 ).distinct()
-            elif hasattr(model, 'sale'):  # SaleItem
+            if hasattr(model, 'sale'):
                 return queryset.filter(sale__store=resolved)
             return queryset
 
-        # ── 3. Absent / All Stores Scope ──────────────────────────────────────
-        # By default, exclude unassigned warehouse storage from store inventory lists
-        # unless specifically requested via ?store_id=storage
         if getattr(view, 'exclude_storage_by_default', False) and hasattr(model, 'store'):
-            return queryset.filter(store__isnull=False, store__is_warehouse=False)
+            return queryset.filter(store__isnull=False)
 
         return queryset

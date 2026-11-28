@@ -1,6 +1,7 @@
 import { getToken, clearAuth } from '../utils/token';
+import { formatApiError } from '../utils/apiError';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001';
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8001').replace(/\/+$/, '');
 
 /**
  * Custom Error class for API response errors with status and field-level error details.
@@ -85,25 +86,11 @@ export async function apiClient(endpoint, options = {}) {
       clearAuth();
     }
 
-    // Extract best human-readable error message
-    let errorMessage = `Request failed with status ${response.status}`;
-    if (data && typeof data === 'object') {
-      if (data.detail) {
-        errorMessage = data.detail;
-      } else if (data.non_field_errors) {
-        errorMessage = Array.isArray(data.non_field_errors)
-          ? data.non_field_errors.join(' ')
-          : data.non_field_errors;
-      } else {
-        const firstKey = Object.keys(data)[0];
-        if (firstKey) {
-          const val = data[firstKey];
-          errorMessage = `${firstKey}: ${Array.isArray(val) ? val.join(' ') : val}`;
-        }
-      }
-    }
-
-    throw new ApiError(errorMessage, response.status, data);
+    throw new ApiError(
+      formatApiError({ message: '', status: response.status, data }),
+      response.status,
+      data,
+    );
   }
 
   return data;

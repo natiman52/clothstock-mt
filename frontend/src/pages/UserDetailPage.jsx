@@ -8,9 +8,12 @@
  */
 import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context';
 import apiClient from '../api/client';
+import { changePassword } from '../api/auth';
+import { setToken } from '../utils/token';
+import { formatApiError } from '../utils/apiError';
 
 const TABS = ['Profile', 'Activity', 'Ledger'];
 
@@ -71,14 +74,30 @@ function InfoRow({ label, value }) {
 export default function UserDetailPage() {
   const { userId } = useParams();
   const navigate = useNavigate();
-  const { user: me } = useAuth();
+  const { user: me, refreshUser } = useAuth();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('Profile');
+  const [profileForm, setProfileForm] = useState(null);
+  const [passwordForm, setPasswordForm] = useState({
+    current_password: '', new_password: '', new_password_confirm: '',
+  });
+  const [credentialMsg, setCredentialMsg] = useState('');
+  const [credentialError, setCredentialError] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [selectedStoreIds, setSelectedStoreIds] = useState(null);
 
   const { data: userData, isLoading: loadingUser, isError } = useQuery({
     queryKey: ['user', userId],
     queryFn: () => apiClient.get(`/api/users/${userId}/`),
     enabled: !!userId,
   });
+  const { data: storesData } = useQuery({
+    queryKey: ['stores'],
+    queryFn: () => apiClient.get('/api/stores/'),
+    staleTime: 60_000,
+  });
+  const stores = storesData?.results || (Array.isArray(storesData) ? storesData : []);
 
   // Ledger: entries associated with server events triggered by this user
   const { data: ledgerData, isLoading: loadingLedger } = useQuery({
@@ -94,6 +113,59 @@ export default function UserDetailPage() {
 
   const user = userData;
   const isSelf = String(me?.id) === String(userId) || me?.username === user?.username;
+  const canManage = Boolean(me?.is_staff || me?.is_superuser || me?.status === 'owner' || isSelf);
+
+  const form = profileForm || {
+    username: user?.username || '',
+    first_name: user?.first_name || '',
+    last_name: user?.last_name || '',
+    email: user?.email || '',
+  };
+  const assignedStoreIds = (selectedStoreIds ?? user?.stores ?? []).map(Number);
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setCredentialError('');
+    setCredentialMsg('');
+    setSavingProfile(true);
+    try {
+      const payload = { ...form, stores: assignedStoreIds };
+      const endpoint = isSelf && !me?.is_staff && me?.status !== 'owner'
+        ? '/api/auth/me/'
+        : `/api/users/${userId}/`;
+      await apiClient.patch(endpoint, payload);
+      await queryClient.invalidateQueries({ queryKey: ['user', userId] });
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      if (isSelf) await refreshUser?.();
+      setCredentialMsg('Profile saved.');
+    } catch (err) {
+      setCredentialError(formatApiError(err, 'Could not save the profile.'));
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function savePassword(event) {
+    event.preventDefault();
+    setCredentialError('');
+    setCredentialMsg('');
+    setSavingPassword(true);
+    try {
+      if (isSelf) {
+        const data = await changePassword(passwordForm);
+        if (data?.token) setToken(data.token);
+        await refreshUser?.();
+      } else {
+        await apiClient.post(`/api/users/${userId}/set-password/`, passwordForm);
+      }
+      setPasswordForm({ current_password: '', new_password: '', new_password_confirm: '' });
+      setCredentialMsg('Password updated. Existing sessions were signed out.');
+    } catch (err) {
+      setCredentialError(formatApiError(err, 'Could not update the password.'));
+    } finally {
+      setSavingPassword(false);
+    }
+  }
 
   const initials = user
     ? ((user.first_name?.[0] || '') + (user.last_name?.[0] || '') || user.username?.[0] || '?').toUpperCase()
@@ -218,8 +290,99 @@ export default function UserDetailPage() {
               <InfoRow label="Staff Access" value={user?.is_staff ? '✓ Yes' : '✗ No'} />
               <InfoRow label="Date Joined"  value={user?.date_joined ? new Date(user.date_joined).toLocaleString() : '—'} />
               <InfoRow label="Last Login"   value={user?.last_login ? new Date(user.last_login).toLocaleString() : 'Never'} />
+              <InfoRow
+                label="Stores"
+                value={(user?.store_details || []).map((s) => s.code).join(', ') || '—'}
+              />
             </>
           )}
+        </div>
+      )}
+
+      {activeTab === 'Profile' && canManage && !loadingUser && (
+        <div className="grid grid-cols-1 gap-space-md lg:grid-cols-2">
+          <form onSubmit={saveProfile} className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-space-md space-y-3">
+            <h2 className="font-headline-sm text-on-surface">Edit credentials</h2>
+            {credentialError && <p className="rounded-lg bg-error-container p-2 text-sm text-on-error-container">{credentialError}</p>}
+            {credentialMsg && <p className="rounded-lg bg-[#ecfdf5] p-2 text-sm text-[#047857]">{credentialMsg}</p>}
+            {['username', 'first_name', 'last_name', 'email'].map((key) => (
+              <label key={key} className="flex flex-col gap-1 text-sm font-semibold text-on-surface">
+                {key.replace('_', ' ')}
+                <input
+                  value={form[key]}
+                  onChange={(e) => setProfileForm({ ...form, [key]: e.target.value })}
+                  className="h-10 rounded-lg border border-outline-variant/40 px-3 font-normal"
+                />
+              </label>
+            ))}
+            {(me?.is_staff || me?.is_superuser || me?.status === 'owner') && (
+              <fieldset>
+                <legend className="mb-1 text-sm font-semibold">Assigned stores</legend>
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-outline-variant/30 p-2">
+                  {stores.map((store) => {
+                    const checked = assignedStoreIds.includes(Number(store.id));
+                    return (
+                      <label key={store.id} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setSelectedStoreIds(
+                              checked
+                                ? assignedStoreIds.filter((id) => id !== store.id)
+                                : [...assignedStoreIds, Number(store.id)],
+                            );
+                          }}
+                        />
+                        {store.name} <span className="font-mono text-[10px]">{store.code}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+            <button type="submit" disabled={savingProfile} className="h-10 w-full rounded-lg bg-primary font-semibold text-on-primary disabled:opacity-50">
+              {savingProfile ? 'Saving…' : 'Save profile'}
+            </button>
+          </form>
+          <form onSubmit={savePassword} className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-space-md space-y-3">
+            <h2 className="font-headline-sm text-on-surface">Change password</h2>
+            {isSelf && (
+              <label className="flex flex-col gap-1 text-sm font-semibold">
+                Current password
+                <input
+                  type="password"
+                  value={passwordForm.current_password}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
+                  className="h-10 rounded-lg border border-outline-variant/40 px-3 font-normal"
+                  required
+                />
+              </label>
+            )}
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              New password
+              <input
+                type="password"
+                required
+                value={passwordForm.new_password}
+                onChange={(e) => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
+                className="h-10 rounded-lg border border-outline-variant/40 px-3 font-normal"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Confirm new password
+              <input
+                type="password"
+                required
+                value={passwordForm.new_password_confirm}
+                onChange={(e) => setPasswordForm({ ...passwordForm, new_password_confirm: e.target.value })}
+                className="h-10 rounded-lg border border-outline-variant/40 px-3 font-normal"
+              />
+            </label>
+            <button type="submit" disabled={savingPassword} className="h-10 w-full rounded-lg bg-secondary font-semibold text-on-secondary disabled:opacity-50">
+              {savingPassword ? 'Updating…' : 'Update password'}
+            </button>
+          </form>
         </div>
       )}
 

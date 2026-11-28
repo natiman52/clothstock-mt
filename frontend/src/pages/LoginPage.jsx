@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../context';
+import { formatApiError } from '../utils/apiError';
 
 export function LoginPage({ onLoginSuccess }) {
   const { login } = useAuth();
@@ -25,7 +26,7 @@ export function LoginPage({ onLoginSuccess }) {
         onLoginSuccess();
       }
     } catch (err) {
-      setErrorMessage(err.message || 'Authentication failed. Please check credentials.');
+      setErrorMessage(formatApiError(err, 'Sign-in failed. Check your username and password.'));
     } finally {
       setIsLoading(false);
     }

@@ -1,18 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../context';
 import { fetchServerEventExport, importStoreSyncExport } from '../api/sync';
-
-function downloadJson(payload, filename) {
-  const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
-    type: 'application/json',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = window.document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+import { saveJsonFile } from '../utils/saveJson';
 
 async function readJsonFile(file, expectedType) {
   if (!file) return null;
@@ -67,21 +56,10 @@ export default function SyncExportPage() {
     try {
       const document = await readJsonFile(file, 'clothstock.store-export');
       const response = await importStoreSyncExport(document);
-      setSyncResult({
-        schema_version: '1.0',
-        file_type: 'clothstock.server-event-export',
-        generated_at: new Date().toISOString(),
-        store_id: response.store_id,
-        after_seq: response.last_applied_seq,
-        latest_seq: response.latest_seq,
-        next_after_seq: null,
-        has_more: false,
-        count: response.server_events_count,
-        events: response.server_events || [],
-      });
+      setSyncResult(response);
       setWarnings(response.errors || []);
       setMessage(
-        `${response.processed_count} local event(s) processed. Download the server events for direct import on the POS.`,
+        `${response.processed_count} local event(s) processed. Save the JSON and import it on the POS to mark those sales synced.`,
       );
     } catch (requestError) {
       setError(requestError.message || 'Could not import the store export.');
@@ -130,6 +108,7 @@ export default function SyncExportPage() {
               className="h-10 rounded-lg border border-outline-variant bg-surface px-3 text-on-surface"
             >
               <option value="all">All stores</option>
+              <option value="storage">Central storage</option>
               {storesList.map((store) => (
                 <option key={store.id} value={store.id}>
                   {store.name} ({store.code})
@@ -148,7 +127,7 @@ export default function SyncExportPage() {
           {events && (
             <button
               type="button"
-              onClick={() => downloadJson(events, 'clothstock-server-event-export.json')}
+              onClick={() => saveJsonFile(events, 'clothstock-server-event-export.json')}
               className="h-10 rounded-lg border border-outline-variant px-4 font-headline-sm text-on-surface hover:bg-surface-container-low"
             >
               Download JSON ({events.count})
@@ -197,7 +176,7 @@ export default function SyncExportPage() {
       <section className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-space-lg space-y-3">
         <h2 className="font-headline-md">Process store export</h2>
         <p className="font-body-sm text-on-surface-variant">
-          Import a signed POS export. Event IDs make retries idempotent. Download the resulting store-scoped server events and import them directly on the POS; the POS marks accepted local events synced on its next online sync.
+          Import a signed POS export. Save the returned JSON (it includes acknowledgements) and load it on the POS so pending sales are marked synced.
         </p>
         <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-primary px-4 font-headline-sm text-on-primary hover:opacity-90">
           {busy ? 'Working…' : 'Select store export JSON'}
@@ -225,13 +204,14 @@ export default function SyncExportPage() {
           <div className="space-y-2 rounded-lg bg-surface-container-low p-3">
             <p className="font-body-sm">
               Cursor: {syncResult.after_seq} → {syncResult.latest_seq} · {syncResult.count} event(s)
+              {Array.isArray(syncResult.acked_event_ids) ? ` · ${syncResult.acked_event_ids.length} acknowledged` : ''}
             </p>
             <button
               type="button"
-              onClick={() => downloadJson(syncResult, `clothstock-server-events-${syncResult.store_id}.json`)}
+              onClick={() => saveJsonFile(syncResult, `clothstock-server-events-${syncResult.store_id}.json`)}
               className="min-h-10 rounded-lg border border-outline-variant px-4 font-headline-sm hover:bg-surface-container"
             >
-              Download server events JSON
+              Save server events JSON
             </button>
           </div>
         )}

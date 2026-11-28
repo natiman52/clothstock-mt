@@ -26,7 +26,11 @@ impl ServerEvent {
         Ok(Self {
             seq_id,
             event_type,
-            store: value.get("store").filter(|store| !store.is_null()).cloned(),
+            store: value
+                .get("store")
+                .or_else(|| value.get("store_id"))
+                .filter(|store| !store.is_null())
+                .cloned(),
             store_code: value
                 .get("store_code")
                 .and_then(Value::as_str)

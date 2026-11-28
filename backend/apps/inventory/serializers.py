@@ -36,6 +36,8 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class StoreSerializer(serializers.ModelSerializer):
+    is_warehouse = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Store
         fields = [
@@ -49,6 +51,10 @@ class StoreSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+
+    def create(self, validated_data):
+        validated_data['is_warehouse'] = False
+        return super().create(validated_data)
 
 
 class VariantSerializer(serializers.ModelSerializer):
@@ -135,7 +141,7 @@ class StoreInventorySerializer(serializers.ModelSerializer):
         ]
 
     def get_is_storage(self, obj):
-        return obj.store is None or bool(obj.store.is_warehouse)
+        return obj.store is None
 
 
 class InventoryWorkflowSerializer(serializers.Serializer):
@@ -303,13 +309,14 @@ class StoreExportSerializer(serializers.Serializer):
 
 
 class SyncRegisterSerializer(serializers.Serializer):
-    store_id = serializers.CharField(max_length=100)
+    store_id = serializers.CharField(max_length=100, required=False, allow_blank=True, default='storage')
     device_id = serializers.CharField(max_length=128)
     app_version = serializers.CharField(max_length=64, required=False, allow_blank=True, default='')
 
 
 class SyncStateUpdateSerializer(serializers.Serializer):
     device_id = serializers.CharField(max_length=128)
+    store_id = serializers.CharField(max_length=100, required=False, allow_blank=True)
     last_applied_seq = serializers.IntegerField(min_value=0)
     app_version = serializers.CharField(max_length=64, required=False, allow_blank=True)
 

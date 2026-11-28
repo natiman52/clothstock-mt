@@ -100,7 +100,7 @@ export default function CreateStockPanel({
             >
               {storeOptions.map((store) => (
                 <option key={store.id} value={store.id}>
-                  {store.name}{store.is_warehouse ? ' (Warehouse)' : ''}
+                  {store.name}
                 </option>
               ))}
             </select>

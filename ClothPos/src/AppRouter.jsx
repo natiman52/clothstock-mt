@@ -6,6 +6,7 @@ import CheckoutPage from './pages/CheckoutPage';
 import CatalogBrowsePage from './pages/CatalogBrowsePage';
 import OnboardingPage from './pages/OnboardingPage';
 import SalesPage from './pages/SalesPage';
+import SaleDetailPage from './pages/SaleDetailPage';
 import SettingsPage from './pages/SettingsPage';
 
 function OnboardingRoute() {
@@ -76,6 +77,7 @@ export default function AppRouter() {
           <Route index element={<Navigate to="checkout" replace />} />
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="sales" element={<SalesPage />} />
+          <Route path="sales/:saleId" element={<SaleDetailPage />} />
           <Route path="products" element={<CatalogBrowsePage kind="products" />} />
           <Route path="variants" element={<CatalogBrowsePage kind="variants" />} />
           <Route path="categories" element={<CatalogBrowsePage kind="categories" />} />

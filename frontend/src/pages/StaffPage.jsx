@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context';
 import apiClient from '../api/client';
+import { formatApiError } from '../utils/apiError';
 
 function getRoleMeta(u) {
   if (u.is_superuser) return { label: 'Root Admin', cls: 'bg-primary text-on-primary', role: 'owner' };
@@ -27,7 +28,7 @@ export default function StaffPage() {
   const [isProvisioning, setIsProvisioning] = useState(false);
   const [newStaff, setNewStaff] = useState({
     username: '', first_name: '', last_name: '', email: '',
-    password: '', role: 'worker',
+    password: '', role: 'worker', stores: [],
   });
 
   // ── Fetch real users ────────────────────────────────────────────────
@@ -36,6 +37,12 @@ export default function StaffPage() {
     queryFn: () => apiClient.get('/api/users/'),
     retry: 1,
   });
+  const { data: storesData } = useQuery({
+    queryKey: ['stores'],
+    queryFn: () => apiClient.get('/api/stores/'),
+    staleTime: 60_000,
+  });
+  const stores = storesData?.results || (Array.isArray(storesData) ? storesData : []);
 
   const rawList = usersData?.results || (Array.isArray(usersData) ? usersData : []);
 
@@ -113,17 +120,14 @@ export default function StaffPage() {
         last_name: newStaff.last_name,
         email: newStaff.email,
         password: newStaff.password,
-        status: 'active',
+        status: newStaff.role === 'owner' ? 'owner' : 'worker',
+        stores: newStaff.stores,
       });
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       setIsProvisionDrawerOpen(false);
-      setNewStaff({ username: '', first_name: '', last_name: '', email: '', password: '', role: 'worker' });
+      setNewStaff({ username: '', first_name: '', last_name: '', email: '', password: '', role: 'worker', stores: [] });
     } catch (err) {
-      const data = err?.response?.data;
-      const msg = data
-        ? Object.values(data).flat().join(' ')
-        : 'Failed to create user. Check all fields.';
-      setProvisionError(msg);
+      setProvisionError(formatApiError(err, 'Could not create the user. Check the details and try again.'));
     } finally {
       setIsProvisioning(false);
     }
@@ -471,8 +475,40 @@ export default function StaffPage() {
                     ))}
                   </div>
                   <p className="font-label-sm text-[10px] text-on-surface-variant mt-1.5">
-                    Note: role elevation (is_staff / is_superuser) must be set via Django Admin.
+                    Admin/Staff also receives Django staff access so they can manage inventory and credentials.
                   </p>
+                </div>
+
+                <div>
+                  <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1.5">
+                    Assigned stores
+                  </label>
+                  <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-outline-variant/30 p-2">
+                    {stores.length === 0 && (
+                      <p className="text-xs text-on-surface-variant">No stores available yet.</p>
+                    )}
+                    {stores.map((store) => {
+                      const checked = newStaff.stores.includes(store.id);
+                      return (
+                        <label key={store.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-container-low">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              setNewStaff((current) => ({
+                                ...current,
+                                stores: checked
+                                  ? current.stores.filter((id) => id !== store.id)
+                                  : [...current.stores, store.id],
+                              }));
+                            }}
+                          />
+                          <span>{store.name}</span>
+                          <span className="font-mono text-[10px] text-on-surface-variant">{store.code}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               </form>
             </div>

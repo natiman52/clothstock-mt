@@ -10,6 +10,7 @@ import {
   getInventoryVariants,
 } from '../api/inventory';
 import { useStore } from '../context';
+import { formatApiError } from '../utils/apiError';
 
 const EMPTY_LIST = [];
 
@@ -19,14 +20,7 @@ function relationId(value) {
 }
 
 function errorText(error) {
-  const data = error?.data;
-  if (!data || typeof data !== 'object') return error?.message || 'The request could not be completed.';
-  return Object.entries(data).map(([field, value]) => {
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      return `${field}: ${value.detail || JSON.stringify(value)}`;
-    }
-    return `${field}: ${Array.isArray(value) ? value.join(', ') : value}`;
-  }).join(' · ');
+  return formatApiError(error, 'The request could not be completed.');
 }
 
 function StepHeading({ number, title, active }) {
@@ -49,7 +43,7 @@ export default function InventoryWorkflowPage() {
   const [productForm, setProductForm] = useState({ name: '', style_code: '', category: '', description: '' });
   const [variantMode, setVariantMode] = useState('select');
   const [variantId, setVariantId] = useState('');
-  const [variantForm, setVariantForm] = useState({ size: 'M', color: '', price: '', cost: '0' });
+  const [variantForm, setVariantForm] = useState({ size: 'M', color: '', price: '', cost: '' });
   const [storeId, setStoreId] = useState(() => (
     activeStore && activeStore !== 'all' ? activeStore : 'storage'
   ));
@@ -279,10 +273,10 @@ export default function InventoryWorkflowPage() {
               </label>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
-                <TextField label="Size" value={variantForm.size} onChange={(size) => setVariantForm({ ...variantForm, size })} required />
-                <TextField label="Color" value={variantForm.color} onChange={(color) => setVariantForm({ ...variantForm, color })} required />
-                <TextField label="Price" type="number" min="0" step="0.01" value={variantForm.price} onChange={(price) => setVariantForm({ ...variantForm, price })} required />
-                <TextField label="Cost" type="number" min="0" step="0.01" value={variantForm.cost} onChange={(cost) => setVariantForm({ ...variantForm, cost })} />
+                <TextField label="Size" placeholder="e.g. M, L, XL" value={variantForm.size} onChange={(size) => setVariantForm({ ...variantForm, size })} required />
+                <TextField label="Color" placeholder="e.g. Black, White, Red" value={variantForm.color} onChange={(color) => setVariantForm({ ...variantForm, color })} required />
+                <TextField label="Price" placeholder="e.g. 89.00" type="number" min="0" step="0.01" value={variantForm.price} onChange={(price) => setVariantForm({ ...variantForm, price })} required />
+                <TextField label="Cost" placeholder="e.g. 32.00" type="number" min="0" step="0.01" value={variantForm.cost} onChange={(cost) => setVariantForm({ ...variantForm, cost })} />
               </div>
             )}
             <button type="submit" disabled={!productId || createVariantMutation.isPending || variantsQuery.isLoading} className={primaryButton}>

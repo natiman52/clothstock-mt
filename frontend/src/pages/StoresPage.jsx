@@ -1,11 +1,11 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
+import { formatApiError } from '../utils/apiError';
 
 export default function StoresPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'retail' | 'warehouse'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
   const [sortBy, setSortBy] = useState('name_asc'); // 'name_asc' | 'name_desc' | 'code_asc'
 
@@ -17,14 +17,23 @@ export default function StoresPage() {
     code: '',
     address: '',
     phone: '',
-    is_warehouse: false,
     is_active: true,
   });
+  const [assignStore, setAssignStore] = useState(null);
+  const [assignUserIds, setAssignUserIds] = useState([]);
+  const [assignBusy, setAssignBusy] = useState(false);
+  const [assignError, setAssignError] = useState('');
 
   const { data: storesData, isLoading, isError, refetch } = useQuery({
     queryKey: ['stores'],
     queryFn: () => apiClient.get('/api/stores/'),
   });
+  const { data: usersData } = useQuery({
+    queryKey: ['users'],
+    queryFn: () => apiClient.get('/api/users/'),
+    staleTime: 60_000,
+  });
+  const users = usersData?.results || (Array.isArray(usersData) ? usersData : []);
 
   const stores = storesData?.results || (Array.isArray(storesData) ? storesData : []);
 
@@ -40,9 +49,6 @@ export default function StoresPage() {
 
       if (!matchesSearch) return false;
 
-      if (typeFilter === 'retail' && s.is_warehouse) return false;
-      if (typeFilter === 'warehouse' && !s.is_warehouse) return false;
-
       if (statusFilter === 'active' && !s.is_active) return false;
       if (statusFilter === 'inactive' && s.is_active) return false;
 
@@ -55,17 +61,15 @@ export default function StoresPage() {
       if (sortBy === 'code_asc') return (a.code || '').localeCompare(b.code || '');
       return 0;
     });
-  }, [stores, search, typeFilter, statusFilter, sortBy]);
+  }, [stores, search, statusFilter, sortBy]);
 
   const activeFiltersCount =
     (search.trim() ? 1 : 0) +
-    (typeFilter !== 'all' ? 1 : 0) +
     (statusFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'name_asc' ? 1 : 0);
 
   const resetFilters = () => {
     setSearch('');
-    setTypeFilter('all');
     setStatusFilter('all');
     setSortBy('name_asc');
   };
@@ -85,7 +89,6 @@ export default function StoresPage() {
         code: formData.code.trim().toUpperCase(),
         address: formData.address.trim(),
         phone: formData.phone.trim(),
-        is_warehouse: formData.is_warehouse,
         is_active: formData.is_active,
       };
 
@@ -97,26 +100,16 @@ export default function StoresPage() {
         code: '',
         address: '',
         phone: '',
-        is_warehouse: false,
         is_active: true,
       });
     } catch (err) {
-      const respData = err?.response?.data;
-      if (respData) {
-        const msgs = Object.entries(respData)
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-          .join(' | ');
-        setErrorMsg(msgs);
-      } else {
-        setErrorMsg('Failed to create store. Verify unique store code.');
-      }
+      setErrorMsg(formatApiError(err, 'Could not create the store. Check the name and unique code.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const warehouseCount = stores.filter((s) => s.is_warehouse).length;
-  const retailCount = stores.filter((s) => !s.is_warehouse).length;
+  const storeCount = stores.length;
 
   return (
     <main className="flex-1 p-3 sm:p-space-lg max-w-7xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
@@ -130,10 +123,10 @@ export default function StoresPage() {
             </span>
           </div>
           <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">
-            Stores &amp; Warehouses
+            Stores
           </h1>
           <p className="font-body-md text-body-sm sm:text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
-            Configure retail branch stores, pop-ups, and central storage warehouse hubs across the inventory network.
+            Configure retail branches. Central warehouse stock lives on inventory with no store (store=null), not as a warehouse location record.
           </p>
         </div>
 
@@ -142,14 +135,7 @@ export default function StoresPage() {
             <div className="flex flex-col">
               <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Retail Stores</span>
               <span className="font-headline-sm text-body-lg text-primary font-mono font-bold">
-                {isLoading ? '…' : retailCount}
-              </span>
-            </div>
-            <div className="h-6 w-px bg-surface-container-highest" />
-            <div className="flex flex-col">
-              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Warehouses</span>
-              <span className="font-headline-sm text-body-lg text-primary font-mono font-bold">
-                {isLoading ? '…' : warehouseCount}
+                {isLoading ? '…' : storeCount}
               </span>
             </div>
           </div>
@@ -189,20 +175,6 @@ export default function StoresPage() {
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface cursor-pointer text-sm"
               >✕</button>
             )}
-          </div>
-
-          {/* Type filter */}
-          <div className="relative">
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
-            >
-              <option value="all">All Types</option>
-              <option value="retail">Retail Stores</option>
-              <option value="warehouse">Warehouses</option>
-            </select>
-            <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
 
           {/* Status filter */}
@@ -263,12 +235,6 @@ export default function StoresPage() {
                 <button onClick={() => setSearch('')} className="hover:text-error cursor-pointer">✕</button>
               </span>
             )}
-            {typeFilter !== 'all' && (
-              <span className="inline-flex items-center gap-1 bg-secondary-fixed/50 text-on-secondary-fixed px-2 py-0.5 rounded-full">
-                Type: {typeFilter === 'retail' ? 'Retail' : 'Warehouse'}
-                <button onClick={() => setTypeFilter('all')} className="hover:text-error cursor-pointer">✕</button>
-              </span>
-            )}
             {statusFilter !== 'all' && (
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${statusFilter === 'active' ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'}`}>
                 Status: {statusFilter === 'active' ? 'Active' : 'Inactive'}
@@ -315,11 +281,7 @@ export default function StoresPage() {
                     {store.name}
                   </span>
                   <span
-                    className={`font-label-sm text-[10px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ${
-                      store.is_warehouse
-                        ? 'bg-primary text-on-primary'
-                        : 'bg-secondary-fixed text-on-secondary-fixed'
-                    }`}
+                    className="font-label-sm text-[10px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 bg-secondary-fixed text-on-secondary-fixed"
                   >
                     {store.code}
                   </span>
@@ -342,7 +304,7 @@ export default function StoresPage() {
 
               <div className="mt-space-md pt-space-xs border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[11px]">
                 <span className="font-mono text-outline">
-                  {store.is_warehouse ? 'CENTRAL WAREHOUSE' : 'RETAIL BRANCH'}
+                  RETAIL BRANCH
                 </span>
                 <span
                   className={`px-1.5 py-0.5 rounded font-mono font-bold ${
@@ -352,8 +314,81 @@ export default function StoresPage() {
                   {store.is_active ? 'ACTIVE' : 'INACTIVE'}
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const assigned = users
+                    .filter((u) => (u.stores || []).map(Number).includes(Number(store.id)))
+                    .map((u) => u.id);
+                  setAssignStore(store);
+                  setAssignUserIds(assigned);
+                  setAssignError('');
+                }}
+                className="mt-2 h-9 w-full rounded-lg border border-outline-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container"
+              >
+                Assign workers ({users.filter((u) => (u.stores || []).map(Number).includes(Number(store.id))).length})
+              </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {assignStore && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-on-surface/40 backdrop-blur-xs" onClick={() => setAssignStore(null)}>
+          <div className="flex h-full w-full flex-col bg-surface-container-lowest shadow-2xl sm:max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-outline-variant/30 p-space-lg">
+              <h2 className="font-headline-sm">Assign staff · {assignStore.name}</h2>
+              <button type="button" onClick={() => setAssignStore(null)}>
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <div className="flex-1 space-y-2 overflow-y-auto p-space-lg">
+              {assignError && <p className="rounded-lg bg-error-container p-2 text-sm text-on-error-container">{assignError}</p>}
+              {users.map((staffUser) => (
+                <label key={staffUser.id} className="flex items-center gap-2 rounded-lg border border-outline-variant/20 p-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={assignUserIds.includes(staffUser.id)}
+                    onChange={() => {
+                      setAssignUserIds((current) => (
+                        current.includes(staffUser.id)
+                          ? current.filter((id) => id !== staffUser.id)
+                          : [...current, staffUser.id]
+                      ));
+                    }}
+                  />
+                  <span>{[staffUser.first_name, staffUser.last_name].filter(Boolean).join(' ') || staffUser.username}</span>
+                  <span className="font-mono text-[10px] text-on-surface-variant">@{staffUser.username}</span>
+                </label>
+              ))}
+            </div>
+            <div className="border-t border-outline-variant/30 p-space-lg">
+              <button
+                type="button"
+                disabled={assignBusy}
+                onClick={async () => {
+                  setAssignBusy(true);
+                  setAssignError('');
+                  try {
+                    await apiClient.post(`/api/stores/${assignStore.id}/assign-users/`, {
+                      user_ids: assignUserIds,
+                      mode: 'set',
+                    });
+                    await queryClient.invalidateQueries({ queryKey: ['users'] });
+                    await queryClient.invalidateQueries({ queryKey: ['stores'] });
+                    setAssignStore(null);
+                  } catch (err) {
+                    setAssignError(formatApiError(err, 'Could not save store assignments.'));
+                  } finally {
+                    setAssignBusy(false);
+                  }
+                }}
+                className="h-11 w-full rounded-lg bg-primary font-semibold text-on-primary disabled:opacity-50"
+              >
+                {assignBusy ? 'Saving…' : 'Save assignments'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -446,23 +481,6 @@ export default function StoresPage() {
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     placeholder="e.g. +1 (212) 555-0199"
                     className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-3 bg-surface-container-low rounded-lg">
-                  <div>
-                    <span className="font-body-md font-semibold text-on-surface block text-[13px]">
-                      Central Warehouse / Storage Hub
-                    </span>
-                    <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">
-                      Check if this is a non-retail warehouse storage location
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={formData.is_warehouse}
-                    onChange={(e) => setFormData({ ...formData, is_warehouse: e.target.checked })}
-                    className="w-4 h-4 accent-primary cursor-pointer"
                   />
                 </div>
 

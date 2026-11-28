@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
+import { formatApiError } from '../utils/apiError';
 
 export default function CategoriesPage() {
   const queryClient = useQueryClient();
@@ -10,6 +11,7 @@ export default function CategoriesPage() {
   const [sortBy, setSortBy] = useState('name_asc'); // 'name_asc' | 'name_desc' | 'products_desc' | 'products_asc'
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusBusyId, setStatusBusyId] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [formData, setFormData] = useState({
     name: '',
@@ -94,15 +96,7 @@ export default function CategoriesPage() {
       setIsDrawerOpen(false);
       setFormData({ name: '', code: '', description: '', is_active: true });
     } catch (err) {
-      const respData = err?.response?.data;
-      if (respData) {
-        const msgs = Object.entries(respData)
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-          .join(' | ');
-        setErrorMsg(msgs);
-      } else {
-        setErrorMsg('Failed to create category. Please verify your input.');
-      }
+      setErrorMsg(formatApiError(err, 'Could not create the category. Check the name and try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -325,13 +319,32 @@ export default function CategoriesPage() {
                   <span className="material-symbols-outlined text-[16px] text-primary">apparel</span>
                   <span>{cat.product_count ?? 0} Products</span>
                 </div>
-                <span
-                  className={`px-1.5 py-0.5 rounded font-mono font-bold ${
-                    cat.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'
-                  }`}
-                >
-                  {cat.is_active ? 'ACTIVE' : 'INACTIVE'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono font-bold ${
+                      cat.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'
+                    }`}
+                  >
+                    {cat.is_active ? 'ACTIVE' : 'INACTIVE'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={statusBusyId === cat.id}
+                    onClick={async () => {
+                      setStatusBusyId(cat.id);
+                      try {
+                        await apiClient.patch(`/api/categories/${cat.id}/`, { is_active: !cat.is_active });
+                        await queryClient.invalidateQueries({ queryKey: ['categories'] });
+                        await queryClient.invalidateQueries({ queryKey: ['inventory-categories'] });
+                      } finally {
+                        setStatusBusyId(null);
+                      }
+                    }}
+                    className="rounded border border-outline-variant/40 px-2 py-0.5 text-[10px] font-semibold"
+                  >
+                    {statusBusyId === cat.id ? '…' : cat.is_active ? 'Deactivate' : 'Reactivate'}
+                  </button>
+                </div>
               </div>
             </div>
           ))}

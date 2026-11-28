@@ -1,11 +1,9 @@
-unless login save auth is checked store it in session and delete it in 24 hour
-why does saleItem require ledgerEvent
 
-## current session
-1) make creating product-> varition -> inventory stock easy be creating an api and page where a person can create or chooses ap roduct plus create or choose a variant plus finally create or choose an availble inventory stock to edit 
-2) in the same session i need you to edit store inventory so it has a pagination that prevents any more than 5 stock from showing
-3) variants should have images
-4) transfer stocks is not working (manual fix)
-5) there is no import json in the app
-6) login should be through store id or code
-7) sync in app seems to not get true quantities for variants
+### less prority
+1) make sure the date system in dashboard works (done)
+
+### more Important
+1) in Stock overview needs attention should show all needed attention as well as units should show all
+2) give a way to deactivate catagories
+3) allow pos to sign in without store so that should connect to main storage. (be carefull as the tauri code is not optimized and could break)
+4) try to optimize and improve the tauri code

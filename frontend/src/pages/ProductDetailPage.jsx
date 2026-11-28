@@ -8,7 +8,7 @@
  */
 import { useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
 
 const TABS = ['Overview', 'Variants', 'Ledger'];
@@ -64,7 +64,9 @@ function LedgerEntryRow({ entry }) {
 export default function ProductDetailPage() {
   const { productId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('Overview');
+  const [statusBusy, setStatusBusy] = useState(false);
 
   // Variants tab filters
   const [variantSearch, setVariantSearch] = useState('');
@@ -194,6 +196,24 @@ export default function ProductDetailPage() {
                 {product?.variants?.length ?? 0} Variants
               </span>
               <span className="font-label-sm text-[9px] text-on-surface-variant font-mono">ID: {product?.id}</span>
+              <button
+                type="button"
+                disabled={statusBusy}
+                onClick={async () => {
+                  setStatusBusy(true);
+                  try {
+                    await apiClient.patch(`/api/products/${productId}/`, { is_active: !product.is_active });
+                    await queryClient.invalidateQueries({ queryKey: ['product', productId] });
+                    await queryClient.invalidateQueries({ queryKey: ['products'] });
+                    await queryClient.invalidateQueries({ queryKey: ['inventory-products'] });
+                  } finally {
+                    setStatusBusy(false);
+                  }
+                }}
+                className="h-9 rounded-lg border border-outline-variant/50 px-3 text-xs font-semibold"
+              >
+                {statusBusy ? 'Updating…' : product?.is_active ? 'Deactivate product' : 'Reactivate product'}
+              </button>
             </div>
           </>
         )}

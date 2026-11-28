@@ -403,6 +403,13 @@ export async function mockInvoke(command, args = {}) {
         lastSyncedAt: null,
         syncing: false,
       };
+    case 'export_sync_status':
+      return { cancelled: false, saved: true, path: 'browser-preview-store-export.json' };
+    case 'import_server_events':
+      state.pending = 0;
+      state.sales = state.sales.map((sale) => ({ ...sale, syncStatus: 'SYNCED' }));
+      save(state);
+      return 'Server events imported: 0 applied, local sales marked synced.';
     case 'sync_now':
       state.pending = 0;
       state.sales = state.sales.map((s) => ({ ...s, syncStatus: 'SYNCED' }));

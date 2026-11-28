@@ -12,9 +12,8 @@ import {
   transferInventoryItem,
 } from '../api/inventory';
 import InventoryOverview from '../components/inventory/InventoryOverview';
-import QuickAdjustmentPanel from '../components/inventory/QuickAdjustmentPanel';
 import TransferPanel from '../components/inventory/TransferPanel';
-import CreateStockPanel from '../components/inventory/CreateStockPanel';
+import StockManagementPanel from '../components/inventory/StockManagementPanel';
 import { useStore } from '../context';
 
 const EMPTY_LIST = [];
@@ -66,10 +65,12 @@ export default function InventoryAdjustPage() {
   const [inventoryPage, setInventoryPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState(null);
   const [workflow, setWorkflow] = useState(() => (
-    searchParams.get('variant') ? 'adjust' : 'create'
+    searchParams.get('variant') ? 'stock' : 'stock'
   ));
   const [notice, setNotice] = useState('');
-  const [createStockStore, setCreateStockStore] = useState('storage');
+  const [stockStore, setStockStore] = useState(() => (
+    activeStore && activeStore !== 'all' ? activeStore : 'storage'
+  ));
 
   const storesQuery = useQuery({
     queryKey: ['inventory-stores'],
@@ -101,10 +102,10 @@ export default function InventoryAdjustPage() {
     }),
     retry: 1,
   });
-  const createStockInventoryQuery = useQuery({
-    queryKey: ['inventory-records', 'create-stock', createStockStore],
-    queryFn: () => getInventory(createStockStore),
-    enabled: workflow === 'create',
+  const stockInventoryQuery = useQuery({
+    queryKey: ['inventory-records', 'stock-panel', stockStore],
+    queryFn: () => getInventory(stockStore),
+    enabled: workflow === 'stock',
     retry: 1,
   });
 
@@ -118,9 +119,26 @@ export default function InventoryAdjustPage() {
     total_pages: 0,
     count: 0,
   };
+  const overviewSummary = {
+    totalUnits: Number(inventoryQuery.data?.total_units ?? 0),
+    skuCount: Number(inventoryQuery.data?.sku_count ?? pagination.count ?? 0),
+    attentionLow: Number(inventoryQuery.data?.attention_low ?? 0),
+    attentionOut: Number(inventoryQuery.data?.attention_out ?? 0),
+    attentionHasMore: Boolean(inventoryQuery.data?.attention_has_more),
+  };
   const inventory = useMemo(
     () => normalizeInventory(rawInventory, variants, products, categories, stores),
     [rawInventory, variants, products, categories, stores],
+  );
+  const attentionRows = useMemo(
+    () => normalizeInventory(
+      inventoryQuery.data?.attention || EMPTY_LIST,
+      variants,
+      products,
+      categories,
+      stores,
+    ),
+    [inventoryQuery.data?.attention, variants, products, categories, stores],
   );
 
   const [transferSource, setTransferSource] = useState('storage');
@@ -173,7 +191,7 @@ export default function InventoryAdjustPage() {
       queryClient.invalidateQueries({ queryKey: ['analytics-summary'] }),
     ]);
   };
-  const adjustmentMutation = useMutation({
+  const stockMutation = useMutation({
     mutationFn: async (payload) => {
       if (payload.type === 'subtract') {
         const latestInventory = normalizeInventory(
@@ -201,11 +219,6 @@ export default function InventoryAdjustPage() {
       }
       await invalidateInventory();
     },
-    onError: invalidateInventory,
-  });
-  const createStockMutation = useMutation({
-    mutationFn: adjustInventory,
-    onSuccess: invalidateInventory,
     onError: invalidateInventory,
   });
   const transferMutation = useMutation({
@@ -284,7 +297,7 @@ export default function InventoryAdjustPage() {
           <p className="font-label-sm font-semibold uppercase tracking-wider text-secondary">Stock control</p>
           <h1 className="mt-1 font-headline-lg text-on-surface">Store inventory</h1>
           <p className="mt-1 max-w-2xl text-sm text-on-surface-variant">
-            Review stock by location, add stock, move items between stores, or make an audited adjustment.
+            Review stock by location, record a stock movement (set / add / subtract), or transfer between stores.
           </p>
         </div>
         <Link to="/ledger" className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-outline-variant/50 px-4 text-sm font-semibold text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary sm:self-auto">
@@ -305,29 +318,27 @@ export default function InventoryAdjustPage() {
       )}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Inventory actions">
-        <button type="button" aria-pressed={workflow === 'create'} onClick={() => { setWorkflow('create'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'create' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
-          Create Stock
+        <button type="button" aria-pressed={workflow === 'stock'} onClick={() => { setWorkflow('stock'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'stock' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
+          Stock movement
         </button>
         <button type="button" aria-pressed={workflow === 'transfer'} onClick={() => { setWorkflow('transfer'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'transfer' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
           Transfer stock
         </button>
-        <button type="button" aria-pressed={workflow === 'adjust'} onClick={() => { setWorkflow('adjust'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'adjust' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
-          Quick adjustment
-        </button>
       </div>
 
-      {workflow === 'create' ? (
-        <CreateStockPanel
+      {workflow === 'stock' ? (
+        <StockManagementPanel
           stores={stores}
           variants={variants}
-          inventory={createStockInventoryQuery.data || EMPTY_LIST}
-          storeId={createStockStore}
-          onStoreChange={setCreateStockStore}
-          isLoading={isReferenceDataLoading || createStockInventoryQuery.isLoading}
-          error={variantsQuery.error?.message || createStockInventoryQuery.error?.message}
-          busy={createStockMutation.isPending}
-          busyVariantId={createStockMutation.variables?.variantId}
-          onSubmit={(payload) => createStockMutation.mutateAsync(payload)}
+          inventory={stockInventoryQuery.data || EMPTY_LIST}
+          storeId={stockStore}
+          onStoreChange={setStockStore}
+          selectedItem={selectedItem || preselectedItem}
+          isLoading={isReferenceDataLoading || stockInventoryQuery.isLoading}
+          error={variantsQuery.error?.message || stockInventoryQuery.error?.message}
+          busy={stockMutation.isPending}
+          busyVariantId={stockMutation.variables?.variantId}
+          onSubmit={(payload) => stockMutation.mutateAsync(payload)}
         />
       ) : workflow === 'transfer' ? (
         <TransferPanel
@@ -341,18 +352,12 @@ export default function InventoryAdjustPage() {
           busy={transferMutation.isPending}
           onSubmit={submitTransfer}
         />
-      ) : (
-        <QuickAdjustmentPanel
-          key={selectedItem?.id || preselectedItem?.id || 'no-selection'}
-          stores={stores}
-          selectedItem={selectedItem || preselectedItem}
-          busy={adjustmentMutation.isPending}
-          onSubmit={(payload) => adjustmentMutation.mutateAsync(payload)}
-        />
-      )}
+      ) : null}
 
       <InventoryOverview
         rows={visibleRows}
+        attentionRows={attentionRows}
+        summary={overviewSummary}
         stores={stores}
         categories={categories}
         storeId={storeId}
@@ -388,11 +393,13 @@ export default function InventoryAdjustPage() {
         onRefresh={() => {
           inventoryQuery.refetch();
           if (workflow === 'transfer') transferInventoryQuery.refetch();
-          if (workflow === 'create') createStockInventoryQuery.refetch();
+          if (workflow === 'stock') stockInventoryQuery.refetch();
         }}
         onAdjust={(row) => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
           setSelectedItem(row);
-          setWorkflow('adjust');
+          setStockStore(row.storeId || 'storage');
+          setWorkflow('stock');
         }}
         selectedRowId={adjustedRowId}
       />

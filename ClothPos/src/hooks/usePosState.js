@@ -67,9 +67,13 @@ export default function usePosState({ setError, setNotice }) {
 
   const exportSyncStatus = useCallback(async () => {
     setError('');
-    const document = await run('export_sync_status');
-    setNotice('Signed store export is ready to save or transfer.');
-    return document;
+    const result = await run('export_sync_status');
+    if (result?.cancelled) {
+      setNotice('Export cancelled.');
+    } else if (result?.saved) {
+      setNotice(`Store export saved to ${result.path}.`);
+    }
+    return result;
   }, [run, setError, setNotice]);
 
   const importServerEvents = useCallback(async (serverEventsJson) => {

@@ -77,3 +77,18 @@ export async function updateProfile(updateData) {
   }
   return user;
 }
+
+export async function changePassword({ current_password, new_password, new_password_confirm }) {
+  const data = await apiClient.post('/api/auth/change-password/', {
+    current_password,
+    new_password,
+    new_password_confirm,
+  });
+  if (data?.token) {
+    setToken(data.token);
+  }
+  if (data?.user) {
+    setStoredUser(data.user);
+  }
+  return data;
+}

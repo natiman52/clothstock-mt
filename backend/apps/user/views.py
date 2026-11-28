@@ -1,11 +1,27 @@
 from rest_framework import generics, status, viewsets, filters
+from rest_framework.decorators import action
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
+from rest_framework.permissions import AllowAny, IsAuthenticated, BasePermission
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
 from .models import User
-from .serializers import UserSerializer, RegisterSerializer, LoginSerializer
+from .serializers import (
+    UserSerializer,
+    RegisterSerializer,
+    LoginSerializer,
+    ChangePasswordSerializer,
+)
+
+
+class IsAdminOrOwner(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and (user.is_staff or user.is_superuser or user.status == User.Status.OWNER)
+        )
 
 
 class RegisterView(generics.CreateAPIView):
@@ -81,6 +97,37 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return self.request.user
 
+    def get_queryset(self):
+        return User.objects.prefetch_related('stores')
+
+
+class ChangePasswordView(APIView):
+    """
+    POST /api/auth/change-password/
+    Authenticated user must supply current_password. Rotates the auth token.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        current = serializer.validated_data.get('current_password') or ''
+        if not user.check_password(current):
+            return Response(
+                {'current_password': ['Current password is incorrect.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        Token.objects.filter(user=user).delete()
+        token = Token.objects.create(user=user)
+        return Response({
+            'token': token.key,
+            'user': UserSerializer(user).data,
+            'message': 'Password updated. Please use the new token.',
+        })
+
 
 class CustomObtainAuthToken(ObtainAuthToken):
     """
@@ -115,35 +162,86 @@ class UserViewSet(viewsets.ModelViewSet):
     ordering = ['-date_joined']
 
     def get_queryset(self):
-        qs = User.objects.all()
-        # Filter by is_staff
+        qs = User.objects.prefetch_related('stores').all()
         is_staff = self.request.query_params.get('is_staff')
         if is_staff is not None:
             qs = qs.filter(is_staff=is_staff.lower() in ('true', '1', 'yes'))
-        # Filter by is_active
         is_active = self.request.query_params.get('is_active')
         if is_active is not None:
             qs = qs.filter(is_active=is_active.lower() in ('true', '1', 'yes'))
-        # Filter by is_superuser
         is_superuser = self.request.query_params.get('is_superuser')
         if is_superuser is not None:
             qs = qs.filter(is_superuser=is_superuser.lower() in ('true', '1', 'yes'))
-        status = self.request.query_params.get("status")
-        if status == User.Status.OWNER.lower:
-            qs = qs.filter(status=User.Status.OWNER)
-        elif status == User.Status.WORKER.lower:
-            qs = qs.filter(status=User.Status.WORKER)
-        return qs
+        role_status = self.request.query_params.get("status")
+        if role_status:
+            qs = qs.filter(status=role_status.lower())
+        store_id = self.request.query_params.get('store')
+        if store_id:
+            qs = qs.filter(stores__id=store_id)
+        return qs.distinct()
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
             return [IsAuthenticated()]
-        return [IsAdminUser()]
+        return [IsAdminOrOwner()]
 
     def create(self, request, *args, **kwargs):
-        """Create user via RegisterSerializer to handle password hashing."""
+        """Create user via RegisterSerializer to handle password hashing and store assignment."""
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        requested_status = str(request.data.get('status') or user.status).lower()
+        if requested_status == User.Status.OWNER:
+            user.status = User.Status.OWNER
+            user.is_staff = True
+            user.save(update_fields=['status', 'is_staff'])
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='set-password')
+    def set_password(self, request, pk=None):
+        """
+        Admin (or the user themselves) sets a new password.
+        Self-service requires current_password. Admin override does not.
+        Existing tokens are revoked; a new token is returned only when the
+        caller is changing their own password.
+        """
+        user = self.get_object()
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        is_self = request.user.pk == user.pk
+        is_admin = (
+            request.user.is_staff
+            or request.user.is_superuser
+            or request.user.status == User.Status.OWNER
+        )
+        if not is_self and not is_admin:
+            return Response(
+                {'detail': 'You do not have permission to change this password.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if is_self and not is_admin:
+            current = serializer.validated_data.get('current_password') or ''
+            if not user.check_password(current):
+                return Response(
+                    {'current_password': ['Current password is incorrect.']},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        elif is_self and is_admin:
+            current = serializer.validated_data.get('current_password') or ''
+            if current and not user.check_password(current):
+                return Response(
+                    {'current_password': ['Current password is incorrect.']},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        Token.objects.filter(user=user).delete()
+        payload = {
+            'message': 'Password updated. Existing sessions were signed out.',
+            'user': UserSerializer(user).data,
+        }
+        if is_self:
+            token = Token.objects.create(user=user)
+            payload['token'] = token.key
+        return Response(payload)
 

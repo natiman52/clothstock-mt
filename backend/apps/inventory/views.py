@@ -47,8 +47,10 @@ from .serializers import (
 )
 from .sync_service import (
     get_server_events_for_store,
+    is_storage_identifier,
     process_sync_batch,
     resolve_store,
+    resolve_sync_location,
     resolve_variant,
     server_events_for_store_queryset,
 )
@@ -61,7 +63,8 @@ class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.prefetch_related('products').all()
     serializer_class = CategorySerializer
     permission_classes = [permissions.IsAuthenticated]
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['is_active']
     search_fields = ['name', 'code', 'description']
     ordering_fields = ['name', 'code', 'created_at']
 
@@ -84,6 +87,42 @@ class StoreViewSet(viewsets.ModelViewSet):
         if self.request.user.is_authenticated and not self.request.user.is_superuser:
             self.request.user.stores.add(store)
 
+    @action(detail=True, methods=['post'], url_path='assign-users')
+    def assign_users(self, request, pk=None):
+        """
+        POST /api/stores/:id/assign-users/
+        Body: { "user_ids": [1, 2], "mode": "set"|"add"|"remove" }
+        Assigns workers to this store. Emits USER_STORES_UPDATED via m2m signals.
+        """
+        from apps.user.models import User as StaffUser
+        from apps.user.serializers import UserSerializer as StaffSerializer
+
+        store = self.get_object()
+        actor = request.user
+        if not actor.is_authenticated or not (
+            actor.is_staff or actor.is_superuser or getattr(actor, 'status', None) == 'owner'
+        ):
+            return Response({'detail': 'Not allowed to assign staff.'}, status=status.HTTP_403_FORBIDDEN)
+        user_ids = request.data.get('user_ids') or request.data.get('users') or []
+        if not isinstance(user_ids, list):
+            return Response(
+                {'user_ids': ['Expected a list of user IDs.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        mode = str(request.data.get('mode') or 'set').lower()
+        users = list(StaffUser.objects.filter(pk__in=user_ids))
+        if mode == 'add':
+            store.assigned_users.add(*users)
+        elif mode == 'remove':
+            store.assigned_users.remove(*users)
+        else:
+            store.assigned_users.set(users)
+        return Response({
+            'store_id': store.id,
+            'store_code': store.code,
+            'assigned_users': StaffSerializer(store.assigned_users.all(), many=True).data,
+        })
+
 
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.select_related('category').prefetch_related('variants').all()
@@ -91,8 +130,19 @@ class ProductViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filter_backends = [StoreScopeFilterBackend, DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['category', 'is_active']
-    search_fields = ['name', 'style_code', 'category__name', 'category__code', 'description']
+    search_fields = [
+        'name',
+        'style_code',
+        'category__name',
+        'category__code',
+        'description',
+        'variants__sku',
+        'variants__barcode',
+    ]
     ordering_fields = ['name', 'style_code', 'created_at']
+
+    def get_queryset(self):
+        return super().get_queryset().distinct()
 
 
 class VariantViewSet(viewsets.ModelViewSet):
@@ -153,6 +203,15 @@ class StoreInventoryViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        include_inactive = str(self.request.query_params.get('include_inactive', '')).lower()
+        if include_inactive not in ('1', 'true', 'yes'):
+            queryset = queryset.filter(
+                variant__is_active=True,
+                variant__product__is_active=True,
+            ).filter(
+                Q(variant__product__category__isnull=True) |
+                Q(variant__product__category__is_active=True)
+            )
         category_id = self.request.query_params.get('category')
         if category_id:
             if not category_id.isdigit():
@@ -179,6 +238,36 @@ class StoreInventoryViewSet(viewsets.ModelViewSet):
                 }
             })
         return queryset
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        aggregates = queryset.aggregate(
+            total_units=Sum('quantity_on_hand'),
+            sku_count=Count('id'),
+            attention_count=Count('id', filter=Q(quantity_on_hand__lte=5)),
+            attention_low=Count('id', filter=Q(quantity_on_hand__gt=0, quantity_on_hand__lte=5)),
+            attention_out=Count('id', filter=Q(quantity_on_hand__lte=0)),
+        )
+        attention_limit = 200
+        attention_qs = queryset.filter(quantity_on_hand__lte=5).select_related(
+            'store', 'variant', 'variant__product',
+        ).order_by('quantity_on_hand', 'variant__sku')[:attention_limit]
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            response = self.get_paginated_response(serializer.data)
+        else:
+            serializer = self.get_serializer(queryset, many=True)
+            response = Response(serializer.data)
+        attention_count = int(aggregates['attention_count'] or 0)
+        response.data['total_units'] = int(aggregates['total_units'] or 0)
+        response.data['sku_count'] = int(aggregates['sku_count'] or 0)
+        response.data['attention_count'] = attention_count
+        response.data['attention_low'] = int(aggregates['attention_low'] or 0)
+        response.data['attention_out'] = int(aggregates['attention_out'] or 0)
+        response.data['attention_has_more'] = attention_count > attention_limit
+        response.data['attention'] = StoreInventorySerializer(attention_qs, many=True).data
+        return response
 
     @action(detail=False, methods=['post'], url_path='workflow')
     def workflow(self, request):
@@ -260,7 +349,7 @@ class StoreInventoryViewSet(viewsets.ModelViewSet):
         Exclusively returns Central Warehouse Storage inventory (where store is null).
         """
         storage_qs = self.filter_queryset(self.get_queryset().filter(
-            Q(store__isnull=True) | Q(store__is_warehouse=True)
+            Q(store__isnull=True)
         ).select_related('store', 'variant', 'variant__product'))
         page = self.paginate_queryset(storage_qs)
         if page is not None:
@@ -286,6 +375,11 @@ class StoreInventoryViewSet(viewsets.ModelViewSet):
             return Response(
                 {"error": f"Variant '{data['variant_id']}' not found."},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+        if not variant.is_active or not variant.product.is_active:
+            return Response(
+                {"error": f"Variant '{variant.sku}' is deactivated and cannot be transferred."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         from_store_identifier = data.get('from_store')
@@ -420,6 +514,11 @@ class StoreInventoryViewSet(viewsets.ModelViewSet):
                 {"error": f"Variant '{data['variant_id']}' not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        if not variant.is_active or not variant.product.is_active:
+            return Response(
+                {"error": f"Variant '{variant.sku}' is deactivated and cannot be adjusted."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         store_val = data.get('store')
         target_store = None
@@ -522,12 +621,14 @@ class ServerEventViewSet(viewsets.ModelViewSet):
         device_id = self.request.query_params.get('device_id', '').strip()
         if not device_id:
             raise ValidationError({"device_id": "This query parameter is required."})
-        states = StoreSyncState.objects.select_related('store').filter(device_id=device_id)
-        if not self.request.user.is_superuser:
-            states = states.filter(store__in=self.request.user.stores.all())
-        if states.count() != 1:
+        state = _registered_sync_state(
+            self.request,
+            device_id,
+            self.request.query_params.get('store_id'),
+        )
+        if state is None:
             raise PermissionDenied("Registered device was not found for an assigned store.")
-        store = states.first().store
+        store = state.store
         qs = server_events_for_store_queryset(store)
         since_seq = self.request.query_params.get('since_seq')
         if since_seq is not None:
@@ -554,7 +655,7 @@ class SyncEventViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         if not self.request.user.is_superuser:
-            qs = qs.filter(store__in=self.request.user.stores.all())
+            qs = qs.filter(Q(store__in=self.request.user.stores.all()) | Q(store__isnull=True))
         return qs
 
 
@@ -598,17 +699,16 @@ class SyncPullView(APIView):
         device_id = request.query_params.get('device_id', '').strip()
         if not device_id:
             return Response({"error": "device_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-        states = StoreSyncState.objects.select_related('store').filter(
-            device_id=device_id,
+        sync_state = _registered_sync_state(
+            request,
+            device_id,
+            request.query_params.get('store_id'),
         )
-        if not request.user.is_superuser:
-            states = states.filter(store__in=request.user.stores.all())
-        if states.count() != 1:
+        if sync_state is None:
             return Response(
                 {"error": "Registered device was not found for an assigned store."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        sync_state = states.first()
 
         events = get_server_events_for_store(
             sync_state.store, after_seq=after_seq, limit=min(limit, 1000) + 1
@@ -620,7 +720,7 @@ class SyncPullView(APIView):
 
         return Response({
             "status": "success",
-            "store_id": str(sync_state.store_id),
+            "store_id": _location_key(sync_state.store),
             "after_seq": after_seq,
             "latest_seq": latest_seq,
             "next_after_seq": latest_seq if has_more else None,
@@ -648,8 +748,8 @@ class SyncPushView(APIView):
             )
 
         data = serializer.validated_data
-        store = resolve_store(data['store_id'])
-        if not store or not _user_can_access_store(request.user, store):
+        store, found = resolve_sync_location(data['store_id'])
+        if not found or not _user_can_access_store(request.user, store):
             return Response(
                 {"error": "Export store was not found or is not assigned to this user."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -667,7 +767,7 @@ class SyncPushView(APIView):
         for event in data['pending_events']:
             existing = SyncEvent.objects.filter(event_id=event['event_id']).first()
             if existing and (
-                existing.store_id != store.pk
+                existing.store_id != (store.pk if store else None)
                 or existing.event_type != event['event_type']
                 or existing.payload != event['payload']
             ):
@@ -678,8 +778,9 @@ class SyncPushView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        location_key = _location_key(store)
         events = [
-            {**event, "store_id": str(store.pk), "store": str(store.pk)}
+            {**event, "store_id": location_key, "store": location_key}
             for event in data['pending_events']
         ]
         result = process_sync_batch(
@@ -701,7 +802,37 @@ class SyncPushView(APIView):
 
 
 def _user_can_access_store(user, store):
+    if not user or not user.is_authenticated:
+        return False
+    if store is None:
+        return True
     return user.is_superuser or user.stores.filter(pk=store.pk).exists()
+
+
+def _device_states(request, device_id):
+    states = StoreSyncState.objects.select_related('store').filter(device_id=device_id)
+    if not request.user.is_superuser:
+        states = states.filter(Q(store__in=request.user.stores.all()) | Q(store__isnull=True))
+    return states
+
+
+def _registered_sync_state(request, device_id, store_identifier=None):
+    """Active StoreSyncState for this device, optionally pinned to a location."""
+    states = _device_states(request, device_id)
+    if store_identifier is not None and str(store_identifier).strip() != '':
+        store, found = resolve_sync_location(store_identifier)
+        if not found:
+            return None
+        states = (
+            states.filter(store__isnull=True)
+            if store is None
+            else states.filter(store=store)
+        )
+    return states.order_by('-last_seen_at', '-updated_at', '-id').first()
+
+
+def _location_key(store):
+    return 'storage' if store is None else str(store.pk)
 
 
 class SyncRegisterView(APIView):
@@ -713,30 +844,42 @@ class SyncRegisterView(APIView):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         data = serializer.validated_data
-        store = resolve_store(data['store_id'])
-        if not store:
+        store, found = resolve_sync_location(data['store_id'])
+        if not found:
             return Response({"error": "Store was not found."}, status=status.HTTP_404_NOT_FOUND)
         if not _user_can_access_store(request.user, store):
             return Response({"error": "You are not assigned to this store."}, status=status.HTTP_403_FORBIDDEN)
 
-        state, created = StoreSyncState.objects.get_or_create(
-            store=store,
-            device_id=data['device_id'],
-            defaults={
-                'device_secret': secrets.token_urlsafe(32),
-                'app_version': data['app_version'],
-                'last_seen_at': timezone.now(),
-            },
-        )
+        lookup = StoreSyncState.objects.filter(device_id=data['device_id'], store=store)
+        state = lookup.first()
+        created = state is None
+        if created:
+            try:
+                state = StoreSyncState.objects.create(
+                    store=store,
+                    device_id=data['device_id'],
+                    device_secret=secrets.token_urlsafe(32),
+                    app_version=data['app_version'],
+                    last_seen_at=timezone.now(),
+                )
+            except IntegrityError:
+                state = StoreSyncState.objects.filter(
+                    device_id=data['device_id'], store=store
+                ).first()
+                if state is None:
+                    raise
+                created = False
         if not created:
             state.app_version = data['app_version']
             state.last_seen_at = timezone.now()
             state.save(update_fields=['app_version', 'last_seen_at', 'updated_at'])
+        # One terminal is bound to one location at a time.
+        StoreSyncState.objects.filter(device_id=data['device_id']).exclude(pk=state.pk).delete()
         latest_visible_seq = server_events_for_store_queryset(store).order_by(
             '-seq_id'
         ).values_list('seq_id', flat=True).first() or 0
         return Response({
-            "store_id": str(store.pk),
+            "store_id": _location_key(store),
             "device_id": state.device_id,
             "device_secret": state.device_secret,
             "latest_seq": latest_visible_seq,
@@ -751,17 +894,16 @@ class SyncStateView(APIView):
         serializer = SyncStateUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        states = StoreSyncState.objects.select_related('store').filter(
-            device_id=data['device_id']
+        state = _registered_sync_state(
+            request,
+            data['device_id'],
+            data.get('store_id'),
         )
-        if not request.user.is_superuser:
-            states = states.filter(store__in=request.user.stores.all())
-        if states.count() != 1:
+        if state is None:
             return Response(
                 {"error": "Registered device was not found for an assigned store."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        state = states.first()
         latest_visible_seq = server_events_for_store_queryset(state.store).order_by(
             '-seq_id'
         ).values_list('seq_id', flat=True).first() or 0
@@ -799,6 +941,9 @@ class ServerEventExportView(APIView):
                     Q(store__in=allowed_stores) | Q(store__isnull=True)
                 )
             )
+            selected_store_id = None
+        elif is_storage_identifier(store_id):
+            queryset = server_events_for_store_queryset(None)
             selected_store_id = None
         else:
             store = resolve_store(store_id)
@@ -884,8 +1029,8 @@ class SyncBundleView(APIView):
             )
 
         store_identifier = bundle_data.get('store_id') or bundle_data.get('store')
-        store = resolve_store(store_identifier)
-        if not store:
+        store, found = resolve_sync_location(store_identifier)
+        if not found:
             return Response(
                 {"error": f"Store '{store_identifier}' not found in system."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -947,17 +1092,27 @@ class SyncBundleView(APIView):
         )
         serialized_new_events = ServerEventSerializer(new_events, many=True).data
         latest_seq = new_events[-1].seq_id if new_events else last_applied_seq
+        location_key = _location_key(store)
 
         return Response({
+            "schema_version": "1.0",
+            "file_type": "clothstock.server-event-export",
+            "generated_at": timezone.now().isoformat(),
             "status": "success",
-            "store_id": store.id,
-            "store_code": store.code,
+            "store_id": location_key,
+            "store_code": store.code if store else "STORAGE",
+            "batch_id": bundle_data.get("batch_id") or "",
             "acked_event_ids": result["acked_event_ids"],
             "processed_count": result["processed_count"],
             "skipped_count": result["skipped_count"],
             "errors": result["errors"],
+            "after_seq": last_applied_seq,
             "last_applied_seq": last_applied_seq,
             "latest_seq": latest_seq,
+            "next_after_seq": None,
+            "has_more": False,
+            "count": len(serialized_new_events),
+            "events": serialized_new_events,
             "server_events": serialized_new_events,
             "server_events_count": len(new_events),
         }, status=status.HTTP_200_OK)
@@ -1071,12 +1226,18 @@ class AnalyticsSummaryView(APIView):
         resolved_store = resolve_store_from_request(request)
 
         # 1. Base querysets scoped to the store
-        inventory_qs = StoreInventory.objects.all()
+        inventory_qs = StoreInventory.objects.filter(
+            variant__is_active=True,
+            variant__product__is_active=True,
+        ).filter(
+            Q(variant__product__category__isnull=True) |
+            Q(variant__product__category__is_active=True)
+        )
         ledger_qs = StockLedgerEntry.objects.select_related('store', 'variant', 'variant__product').all()
 
         if resolved_store == 'storage':
-            inventory_qs = inventory_qs.filter(Q(store__isnull=True) | Q(store__is_warehouse=True))
-            ledger_qs = ledger_qs.filter(Q(store__isnull=True) | Q(store__is_warehouse=True))
+            inventory_qs = inventory_qs.filter(store__isnull=True)
+            ledger_qs = ledger_qs.filter(store__isnull=True)
             scope_name = "Central Warehouse (Storage)"
             scope_code = "STORAGE"
             is_storage = True
@@ -1085,7 +1246,7 @@ class AnalyticsSummaryView(APIView):
             ledger_qs = ledger_qs.filter(store=resolved_store)
             scope_name = resolved_store.name
             scope_code = resolved_store.code
-            is_storage = bool(resolved_store.is_warehouse)
+            is_storage = False
         else:
             scope_name = "All Store Nodes"
             scope_code = "ALL"
@@ -1311,8 +1472,12 @@ class AnalyticsSummaryView(APIView):
             valuation += float(item.quantity_on_hand * (item.variant.price if item.variant else 0))
 
         active_styles_count = Product.objects.filter(
+            is_active=True,
+            variants__is_active=True,
             variants__store_inventories__in=inventory_qs,
             variants__store_inventories__quantity_on_hand__gt=0
+        ).filter(
+            Q(category__isnull=True) | Q(category__is_active=True)
         ).distinct().count()
 
         negative_skus_count = inventory_qs.filter(quantity_on_hand__lt=0).count()
@@ -1338,12 +1503,35 @@ class AnalyticsSummaryView(APIView):
                 "id": st.id,
                 "name": st.name,
                 "code": st.code,
-                "is_warehouse": st.is_warehouse,
+                "is_storage": False,
                 "revenue": round(st_rev, 2),
                 "units_sold": st_sold,
                 "stock_units": st_stock,
                 "sell_through_pct": st_pct,
             })
+
+        storage_sales = StockLedgerEntry.objects.filter(store__isnull=True, reason=StockLedgerEntry.Reason.SALE)
+        storage_rev = 0.0
+        storage_sold = 0
+        for row in storage_sales[:500]:
+            q = abs(row.delta)
+            storage_sold += q
+            p = float(row.unit_price or (row.variant.price if row.variant else 0.0))
+            storage_rev += q * p
+        storage_stock = int(
+            StoreInventory.objects.filter(store__isnull=True).aggregate(u=Sum('quantity_on_hand'))['u'] or 0
+        )
+        storage_throughput = storage_sold + max(0, storage_stock)
+        store_breakdown.insert(0, {
+            "id": None,
+            "name": "Central storage",
+            "code": "STORAGE",
+            "is_storage": True,
+            "revenue": round(storage_rev, 2),
+            "units_sold": storage_sold,
+            "stock_units": storage_stock,
+            "sell_through_pct": round((storage_sold / storage_throughput) * 100, 1) if storage_throughput > 0 else 0.0,
+        })
 
         # 6. Edge Node Telemetry
         edge_telemetry = []
@@ -1354,7 +1542,7 @@ class AnalyticsSummaryView(APIView):
                 "store_id": st.id,
                 "store_name": st.name,
                 "store_code": st.code,
-                "is_warehouse": st.is_warehouse,
+                "is_storage": False,
                 "status": "ONLINE" if st.is_active else "OFFLINE",
                 "pending_events": pending_count,
                 "last_synced_at": last_sync.processed_at.isoformat() if last_sync and last_sync.processed_at else None,

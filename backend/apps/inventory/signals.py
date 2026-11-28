@@ -2,7 +2,7 @@ import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from django.db.models.signals import post_save, post_delete, pre_save
+from django.db.models.signals import post_save, post_delete, pre_save, m2m_changed
 from django.dispatch import receiver
 from django.utils import timezone
 
@@ -608,3 +608,43 @@ def sync_event_saved_handler(sender, instance, created, **kwargs):
                 _create_ledger_entry_from_sync_item(instance, store, item)
     else:
         _create_ledger_entry_from_sync_item(instance, store, payload if isinstance(payload, dict) else {})
+
+
+def _user_assignment_payload(user):
+    stores = list(user.stores.all())
+    return {
+        'user_id': user.id,
+        'username': user.username,
+        'email': user.email,
+        'first_name': user.first_name,
+        'last_name': user.last_name,
+        'status': user.status,
+        'is_active': user.is_active,
+        'is_staff': user.is_staff,
+        'store_ids': [store.id for store in stores],
+        'store_codes': [store.code for store in stores],
+        'updated_at': timezone.now().isoformat(),
+    }
+
+
+def _connect_user_sync_signals():
+    """Bind User signals late so apps.user is loaded."""
+    from apps.user.models import User
+
+    @receiver(post_save, sender=User, dispatch_uid='inventory_user_saved_sync')
+    def user_saved_handler(sender, instance, created, **kwargs):
+        if _server_events_suppressed() or getattr(instance, '_skip_server_event', False):
+            return
+        event_type = 'USER_CREATED' if created else 'USER_UPDATED'
+        log_server_event(event_type, store=None, payload=_user_assignment_payload(instance))
+
+    @receiver(m2m_changed, sender=User.stores.through, dispatch_uid='inventory_user_stores_sync')
+    def user_stores_changed(sender, instance, action, **kwargs):
+        if action not in ('post_add', 'post_remove', 'post_clear'):
+            return
+        if _server_events_suppressed() or getattr(instance, '_skip_server_event', False):
+            return
+        log_server_event('USER_STORES_UPDATED', store=None, payload=_user_assignment_payload(instance))
+
+
+_connect_user_sync_signals()

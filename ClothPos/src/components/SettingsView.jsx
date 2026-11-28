@@ -1,18 +1,6 @@
 import { useState } from 'react';
 import { isTauri } from '../api/pos';
 
-function downloadJson(payload, filename) {
-  const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
-    type: 'application/json',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = window.document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 export default function SettingsView({
   settings,
   syncStatus,
@@ -45,8 +33,7 @@ export default function SettingsView({
   async function exportStoreStatus() {
     setFileBusy(true);
     try {
-      const document = await onExportSyncStatus();
-      downloadJson(document, `clothstock-store-export-${document.store_id}.json`);
+      await onExportSyncStatus();
     } catch {
       // The shared POS state hook displays command failures in the app banner.
     } finally {
@@ -205,7 +192,7 @@ export default function SettingsView({
         <div className="space-y-2 border-t border-outline-variant/20 pt-3">
           <h3 className="font-headline-sm">Manual offline transfer</h3>
           <p className="font-body-sm text-on-surface-variant">
-            Export local business events for processing on the server. Server event files can be imported directly without a confirmation round-trip.
+            Choose where to save the signed store export. After ClothStock processes it, import the returned server events JSON here so pending sales are marked synced.
           </p>
           <div className="flex flex-wrap gap-2">
             <button

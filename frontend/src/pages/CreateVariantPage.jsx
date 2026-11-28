@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
+import { formatApiError } from '../utils/apiError';
+import ProductSearchSelect from '../components/ProductSearchSelect';
 
 export default function CreateVariantPage() {
   const navigate = useNavigate();
@@ -15,24 +17,16 @@ export default function CreateVariantPage() {
 
   const [formData, setFormData] = useState({
     product: defaultProductId,
-    size: 'M',
-    color: 'Black',
-    price: '89.00',
-    cost: '32.00',
+    size: '',
+    color: '',
+    price: '',
+    cost: '',
     sku: '',
     barcode: '',
     is_active: true,
   });
 
-  // Fetch products for dropdown
-  const { data: productsData } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => apiClient.get('/api/products/?limit=100'),
-  });
-
-  const products = productsData?.results || (Array.isArray(productsData) ? productsData : []);
-
-  const selectedProduct = products.find((p) => String(p.id) === String(formData.product));
+  const [selectedProduct, setSelectedProduct] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -71,15 +65,7 @@ export default function CreateVariantPage() {
 
       navigate(`/variants/${createdVariant.id}`);
     } catch (err) {
-      const respData = err?.response?.data;
-      if (respData) {
-        const msgs = Object.entries(respData)
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-          .join(' | ');
-        setErrorMsg(msgs);
-      } else {
-        setErrorMsg('Failed to create variant. Check unique SKU/barcode.');
-      }
+      setErrorMsg(formatApiError(err, 'Could not save the variant. Check size, color, and unique SKU.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -136,19 +122,14 @@ export default function CreateVariantPage() {
             <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
               Parent Product Style <span className="text-error">*</span>
             </label>
-            <select
-              required
+            <ProductSearchSelect
               value={formData.product}
-              onChange={(e) => setFormData({ ...formData, product: e.target.value })}
-              className="w-full h-11 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm cursor-pointer"
-            >
-              <option value="">-- Choose Product Style --</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} [{p.style_code}]
-                </option>
-              ))}
-            </select>
+              required
+              onChange={(productId, product) => {
+                setFormData({ ...formData, product: productId });
+                setSelectedProduct(product || null);
+              }}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">

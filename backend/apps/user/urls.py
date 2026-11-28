@@ -4,6 +4,7 @@ from .views import (
     LoginView,
     LogoutView,
     CurrentUserView,
+    ChangePasswordView,
     CustomObtainAuthToken,
 )
 
@@ -15,5 +16,6 @@ urlpatterns = [
     path('login/', LoginView.as_view(), name='login'),
     path('logout/', LogoutView.as_view(), name='logout'),
     path('me/', CurrentUserView.as_view(), name='me'),
+    path('change-password/', ChangePasswordView.as_view(), name='change-password'),
     path('token/', CustomObtainAuthToken.as_view(), name='token'),
 ]

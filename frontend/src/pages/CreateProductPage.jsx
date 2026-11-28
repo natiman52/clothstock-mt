@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
+import { formatApiError } from '../utils/apiError';
 
 export default function CreateProductPage() {
   const navigate = useNavigate();
@@ -89,15 +90,7 @@ export default function CreateProductPage() {
       await queryClient.invalidateQueries({ queryKey: ['products'] });
       navigate(`/catalog/${newProductId}`);
     } catch (err) {
-      const respData = err?.response?.data;
-      if (respData) {
-        const msgs = Object.entries(respData)
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-          .join(' | ');
-        setErrorMsg(msgs);
-      } else {
-        setErrorMsg('Failed to register product style. Please check input values.');
-      }
+      setErrorMsg(formatApiError(err, 'Could not save the product. Check the details and try again.'));
     } finally {
       setIsSubmitting(false);
     }

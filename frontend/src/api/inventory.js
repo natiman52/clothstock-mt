@@ -65,7 +65,7 @@ export function getInventoryStores() {
 }
 
 export function getInventoryVariants() {
-  return fetchAllPages('/api/variants/?limit=500', { 'X-Store-ID': 'all' });
+  return fetchAllPages('/api/variants/?is_active=true&limit=500', { 'X-Store-ID': 'all' });
 }
 
 export function getInventoryProducts() {
@@ -73,7 +73,7 @@ export function getInventoryProducts() {
 }
 
 export function getInventoryCategories() {
-  return fetchAllPages('/api/categories/?limit=500', { 'X-Store-ID': 'all' });
+  return fetchAllPages('/api/categories/?is_active=true&limit=500', { 'X-Store-ID': 'all' });
 }
 
 export function transferInventoryItem({ variantId, fromStore, toStore, quantity, notes }) {

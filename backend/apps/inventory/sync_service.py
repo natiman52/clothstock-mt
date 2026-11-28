@@ -20,24 +20,58 @@ from .signals import suppress_server_events, log_server_event
 
 logger = logging.getLogger(__name__)
 
+STORAGE_TOKENS = frozenset({
+    '', 'storage', 'warehouse', 'central', 'unassigned', 'null', 'none', 'false',
+})
+
+
+def is_storage_identifier(store_identifier):
+    """Central warehouse is represented by a null store, not is_warehouse=True."""
+    if store_identifier is None:
+        return True
+    if isinstance(store_identifier, Store):
+        return False
+    return str(store_identifier).strip().lower() in STORAGE_TOKENS
+
 
 def resolve_store(store_identifier):
     """
-    Resolve Store instance by integer ID or unique code.
+    Resolve a retail Store by integer ID or unique code.
+    Storage/warehouse tokens and empty values return None (central warehouse).
     """
-    if not store_identifier:
+    if is_storage_identifier(store_identifier):
         return None
     if isinstance(store_identifier, Store):
         return store_identifier
 
-    # Try numeric ID first
     if str(store_identifier).isdigit():
         store = Store.objects.filter(pk=int(store_identifier)).first()
         if store:
             return store
 
-    # Try matching by store code
     return Store.objects.filter(code__iexact=str(store_identifier)).first()
+
+
+def resolve_sync_location(store_identifier, default_store=None):
+    """
+    Returns (store, found).
+    store is None when the location is central warehouse.
+    found is False when a non-storage identifier does not match a Store.
+    """
+    if store_identifier is None or store_identifier == '':
+        if default_store is None or is_storage_identifier(default_store):
+            return None, True
+        if isinstance(default_store, Store):
+            return default_store, True
+        store_identifier = default_store
+    if is_storage_identifier(store_identifier):
+        return None, True
+    if isinstance(store_identifier, Store):
+        return store_identifier, True
+    store = resolve_store(store_identifier)
+    if store is None:
+        return None, False
+    return store, True
 
 
 def resolve_variant(item_dict):
@@ -109,10 +143,10 @@ def process_single_sync_event(event_data, default_store, sync_source):
     if existing_event:
         return event_id_str, True, None
 
-    # 2. Resolve Store
-    store_identifier = event_data.get('store_id') or event_data.get('store') or default_store
-    store = resolve_store(store_identifier)
-    if not store:
+    # 2. Resolve location (None = central warehouse / store=null)
+    store_identifier = event_data.get('store_id') or event_data.get('store')
+    store, found = resolve_sync_location(store_identifier, default_store=default_store)
+    if not found:
         return event_id_str, False, f"Unknown or missing store: '{store_identifier}'"
 
     event_type = event_data.get('event_type', 'SALE').upper()
@@ -217,8 +251,8 @@ def process_single_sync_event(event_data, default_store, sync_source):
                 'INVENTORY_DELTA',
                 store=store,
                 payload={
-                    'store_id': str(store.pk),
-                    'store_code': store.code,
+                    'store_id': store.pk if store else None,
+                    'store_code': store.code if store else 'STORAGE',
                     'variant_id': str(variant.pk),
                     'variant_sku': variant.sku,
                     'delta': delta,

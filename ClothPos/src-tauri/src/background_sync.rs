@@ -496,13 +496,49 @@ async fn report_sync_state(
     Ok(())
 }
 
-pub async fn export_status(app: &AppHandle, runtime: &SyncRuntime) -> PosResult<Value> {
-    let (api_url, token, store_id, store_code, device_id, device_secret) =
-        register_device(app, runtime).await?;
-    let _ = (api_url, token);
+pub async fn export_status(app: &AppHandle, _runtime: &SyncRuntime) -> PosResult<Value> {
+    let (store_id, store_code, device_id, device_secret) = local_export_identity(app)?;
     let state = app.state::<DbState>();
     let mut db = state.conn.lock().expect("database mutex poisoned");
     create_or_load_export(&mut db, &store_id, &store_code, &device_id, &device_secret)
+}
+
+fn local_export_identity(app: &AppHandle) -> PosResult<(String, String, String, String)> {
+    let state = app.state::<DbState>();
+    let db = state.conn.lock().expect("database mutex poisoned");
+    let store_id = get_setting(&db, "store_id")?;
+    let store_code = get_setting(&db, "store_code")?;
+    let mut device_id = get_setting(&db, "device_id")?;
+    let device_secret = get_setting(&db, "device_secret")?;
+    drop(db);
+
+    if device_id.trim().is_empty() {
+        device_id = format!("pos-{}", uuid::Uuid::new_v4());
+        let state = app.state::<DbState>();
+        let db = state.conn.lock().expect("database mutex poisoned");
+        set_setting(&db, "device_id", &device_id)?;
+    }
+    if device_secret.trim().is_empty() {
+        return Err(PosError::msg(
+            "This terminal has no signing key yet. Connect once so export files can be signed, then export works without a connection.",
+        ));
+    }
+    Ok((store_id, store_code, device_id, device_secret))
+}
+
+fn document_store_key(document: &Value) -> Option<String> {
+    let value = document.get("store_id")?;
+    if value.is_null() {
+        return Some("storage".to_string());
+    }
+    if let Some(text) = value.as_str() {
+        return Some(if crate::sync::is_storage_token(text) {
+            "storage".to_string()
+        } else {
+            text.to_string()
+        });
+    }
+    value.as_i64().map(|number| number.to_string())
 }
 
 pub fn import_server_events_json(app: &AppHandle, source: &str) -> PosResult<String> {
@@ -520,19 +556,13 @@ pub fn import_server_events_json(app: &AppHandle, source: &str) -> PosResult<Str
     let mut db = state.conn.lock().expect("database mutex poisoned");
     let local_store_id = get_setting(&db, "store_id")?;
     let local_store_code = get_setting(&db, "store_code")?;
-    let export_store_id = document
-        .get("store_id")
-        .filter(|value| !value.is_null())
-        .and_then(|value| {
-            value
-                .as_str()
-                .map(str::to_owned)
-                .or_else(|| value.as_i64().map(|number| number.to_string()))
-        })
-        .ok_or_else(|| {
-            PosError::msg("Server event file must identify exactly one target store.")
-        })?;
-    if export_store_id != local_store_id && !export_store_id.eq_ignore_ascii_case(&local_store_code)
+    let export_store_id = document_store_key(&document).ok_or_else(|| {
+        PosError::msg("Server event file must identify exactly one target store.")
+    })?;
+    let local_key = crate::sync::location_key(&local_store_id, &local_store_code);
+    if export_store_id != local_key
+        && export_store_id != local_store_id
+        && !export_store_id.eq_ignore_ascii_case(&local_store_code)
     {
         return Err(PosError::msg(
             "Server event file belongs to a different store.",
@@ -569,10 +599,63 @@ pub fn import_server_events_json(app: &AppHandle, source: &str) -> PosResult<Str
     }
     let next_seq = current_seq.max(latest_seq);
     set_setting(&tx, "last_applied_seq", &next_seq.to_string())?;
+    let acked = apply_acked_event_ids(&tx, &document)?;
     tx.commit()?;
     Ok(format!(
-        "Server events imported: {applied} applied, cursor now {next_seq}.",
+        "Server events imported: {applied} applied, {acked} local sale(s) marked synced, cursor now {next_seq}.",
     ))
+}
+
+fn apply_acked_event_ids(tx: &rusqlite::Transaction<'_>, document: &Value) -> PosResult<usize> {
+    let ids = document
+        .get("acked_event_ids")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut acknowledged = 0;
+    for value in ids {
+        let Some(event_id) = value.as_str().filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        let payload: Option<String> = tx
+            .query_row(
+                "SELECT payload_json FROM pending_sync_events WHERE event_id = ?1",
+                params![event_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        tx.execute(
+            "UPDATE pending_sync_events SET status = 'SYNCED', last_error = NULL WHERE event_id = ?1",
+            params![event_id],
+        )?;
+        if let Some(payload) = payload {
+            if let Ok(parsed) = serde_json::from_str::<Value>(&payload) {
+                if let Some(sale_id) = parsed.get("sale_id").and_then(Value::as_str) {
+                    tx.execute(
+                        "UPDATE sales SET sync_status = 'SYNCED' WHERE id = ?1",
+                        params![sale_id],
+                    )?;
+                }
+            }
+        }
+        acknowledged += 1;
+    }
+    if let Some(batch_id) = document.get("batch_id").and_then(Value::as_str).filter(|id| !id.is_empty()) {
+        tx.execute(
+            "UPDATE sync_export_batches SET applied_at = ?1 WHERE batch_id = ?2",
+            params![now_iso(), batch_id],
+        )?;
+        if get_setting(tx, "active_sync_export")?
+            .parse::<Value>()
+            .ok()
+            .and_then(|saved| saved["batch_id"].as_str().map(str::to_owned))
+            .as_deref()
+            == Some(batch_id)
+        {
+            set_setting(tx, "active_sync_export", "")?;
+        }
+    }
+    Ok(acknowledged)
 }
 
 fn parse_server_event_export(source: &str) -> PosResult<Value> {
@@ -586,11 +669,7 @@ fn parse_server_event_export(source: &str) -> PosResult<Value> {
             "Expected schema_version 1.0 and file_type clothstock.server-event-export.",
         ));
     }
-    if document
-        .get("store_id")
-        .filter(|value| !value.is_null())
-        .is_none_or(|value| value.as_str().is_none() && value.as_i64().is_none())
-    {
+    if document_store_key(&document).is_none() {
         return Err(PosError::msg(
             "Server event file must identify exactly one target store.",
         ));
@@ -968,8 +1047,43 @@ fn emit_status(app: &AppHandle, runtime: &SyncRuntime) {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_server_event_export, verify_document};
+    use super::{create_or_load_export, parse_server_event_export, verify_document};
+    use rusqlite::Connection;
     use serde_json::json;
+
+    fn export_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE pending_sync_events (
+                 event_id TEXT PRIMARY KEY,
+                 event_type TEXT NOT NULL,
+                 payload_json TEXT NOT NULL,
+                 status TEXT NOT NULL DEFAULT 'PENDING',
+                 last_error TEXT,
+                 created_at TEXT NOT NULL
+             );
+             CREATE TABLE sync_export_batches (
+                 batch_id TEXT PRIMARY KEY,
+                 export_json TEXT NOT NULL,
+                 created_at TEXT NOT NULL,
+                 applied_at TEXT
+             );
+             INSERT INTO settings (key, value) VALUES ('last_applied_seq', '0'), ('active_sync_export', '');",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn signs_store_export_from_local_secret_without_network() {
+        let mut conn = export_db();
+        let document = create_or_load_export(&mut conn, "storage", "STORAGE", "pos-1", "shared-secret")
+            .unwrap();
+        assert_eq!(document["file_type"], "clothstock.store-export");
+        assert_eq!(document["store_id"], "storage");
+        assert!(verify_document(&document, "shared-secret").unwrap());
+    }
 
     #[test]
     fn verifies_signature_created_from_server_canonical_json() {
@@ -1031,7 +1145,6 @@ mod tests {
         let document = json!({
             "schema_version": "1.0",
             "file_type": "clothstock.server-event-export",
-            "store_id": null,
             "after_seq": 0,
             "latest_seq": 0,
             "count": 0,
@@ -1039,6 +1152,23 @@ mod tests {
         });
 
         assert!(parse_server_event_export(&document.to_string()).is_err());
+    }
+
+    #[test]
+    fn accepts_storage_export_with_acknowledgements() {
+        let document = json!({
+            "schema_version": "1.0",
+            "file_type": "clothstock.server-event-export",
+            "store_id": "storage",
+            "after_seq": 0,
+            "latest_seq": 0,
+            "count": 0,
+            "events": [],
+            "acked_event_ids": ["evt-1"],
+            "batch_id": "batch-1"
+        });
+
+        assert!(parse_server_event_export(&document.to_string()).is_ok());
     }
 
     #[test]

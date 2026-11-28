@@ -7,7 +7,10 @@ from .models import User
 class UserSerializer(serializers.ModelSerializer):
     """
     Public serializer for the custom User model.
+    `stores` is writable (list of store PKs) so workers can be assigned on create/update.
     """
+    store_details = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
@@ -18,13 +21,28 @@ class UserSerializer(serializers.ModelSerializer):
             'last_name',
             'status',
             'stores',
+            'store_details',
             'is_staff',
             'is_superuser',
             'is_active',
             'last_login',
             'date_joined',
         ]
-        read_only_fields = ['id', 'stores', 'is_staff','is_superuser', 'date_joined', 'last_login']
+        read_only_fields = ['id', 'is_staff', 'is_superuser', 'date_joined', 'last_login']
+        extra_kwargs = {
+            'stores': {'required': False},
+            'username': {'required': False},
+        }
+
+    def get_store_details(self, obj):
+        return [
+            {
+                'id': store.id,
+                'name': store.name,
+                'code': store.code,
+            }
+            for store in obj.stores.all()
+        ]
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -54,8 +72,12 @@ class RegisterSerializer(serializers.ModelSerializer):
             'first_name',
             'last_name',
             'status',
+            'stores',
         ]
         read_only_fields = ['id']
+        extra_kwargs = {
+            'stores': {'required': False},
+        }
 
     def validate(self, attrs):
         if 'password_confirm' in attrs:
@@ -65,8 +87,11 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data.pop('password_confirm', None)
+        stores = validated_data.pop('stores', [])
         password = validated_data.pop('password')
         user = User.objects.create_user(password=password, **validated_data)
+        if stores:
+            user.stores.set(stores)
         return user
 
 
@@ -116,4 +141,26 @@ class LoginSerializer(serializers.Serializer):
             )
 
         attrs['user'] = user
+        return attrs
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    new_password = serializers.CharField(
+        write_only=True,
+        required=True,
+        validators=[validate_password],
+        style={'input_type': 'password'},
+    )
+    new_password_confirm = serializers.CharField(
+        write_only=True,
+        required=True,
+        style={'input_type': 'password'},
+    )
+
+    def validate(self, attrs):
+        if attrs['new_password'] != attrs['new_password_confirm']:
+            raise serializers.ValidationError(
+                {'new_password_confirm': "Password fields didn't match."}
+            )
         return attrs
