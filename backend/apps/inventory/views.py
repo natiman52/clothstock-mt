@@ -9,14 +9,18 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db import IntegrityError, transaction, models
-from django.db.models import Sum, Count, F, Q
+from django.db.models import Sum, Count, F, Q, Prefetch, OuterRef, Subquery, Max, Value, DecimalField, IntegerField
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from datetime import timedelta
+from .money import CURRENCY_CODE
 
 from .models import (
     Category,
     Store,
     Product,
+    ProductImage,
+    ShopBanner,
     Variant,
     StoreInventory,
     ServerEvent,
@@ -25,11 +29,17 @@ from .models import (
     StockLedgerEntry,
     Sale,
     SaleItem,
+    OrganizationSettings,
+    Discount,
+    CustomerAccount,
+    CreditPayment,
 )
 from .serializers import (
     CategorySerializer,
     StoreSerializer,
     ProductSerializer,
+    ProductImageSerializer,
+    ShopBannerSerializer,
     VariantSerializer,
     StoreInventorySerializer,
     InventoryWorkflowSerializer,
@@ -44,6 +54,11 @@ from .serializers import (
     SaleSerializer,
     SaleWriteSerializer,
     SaleItemSerializer,
+    OrganizationSettingsSerializer,
+    DiscountSerializer,
+    CreditPaymentSerializer,
+    CustomerAccountSerializer,
+    CustomerAccountDetailSerializer,
 )
 from .sync_service import (
     get_server_events_for_store,
@@ -55,6 +70,9 @@ from .sync_service import (
     server_events_for_store_queryset,
 )
 from .signals import log_server_event
+from .commerce import apply_credit_payment, settings_payload
+from .pricing import money
+from apps.user.views import IsAdminOrOwner
 from .filters import StoreScopeFilterBackend, resolve_store_from_request
 from .sync_signatures import verify_document
 
@@ -62,7 +80,7 @@ from .sync_signatures import verify_document
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.prefetch_related('products').all()
     serializer_class = CategorySerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['is_active']
     search_fields = ['name', 'code', 'description']
@@ -73,8 +91,9 @@ class StoreViewSet(viewsets.ModelViewSet):
     queryset = Store.objects.all()
     serializer_class = StoreSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['name', 'code']
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['is_active']
+    search_fields = ['name', 'code', 'address']
     ordering_fields = ['name', 'code', 'created_at']
 
     def get_queryset(self):
@@ -124,10 +143,17 @@ class StoreViewSet(viewsets.ModelViewSet):
         })
 
 
+class ProductPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = 'page_size'
+    max_page_size = 200
+
+
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.select_related('category').prefetch_related('variants').all()
+    queryset = Product.objects.select_related('category').all()
     serializer_class = ProductSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    pagination_class = ProductPagination
     filter_backends = [StoreScopeFilterBackend, DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['category', 'is_active']
     search_fields = [
@@ -138,11 +164,49 @@ class ProductViewSet(viewsets.ModelViewSet):
         'description',
         'variants__sku',
         'variants__barcode',
+        'variants__size',
+        'variants__color',
     ]
     ordering_fields = ['name', 'style_code', 'created_at']
 
     def get_queryset(self):
-        return super().get_queryset().distinct()
+        variants_qs = Variant.objects.prefetch_related(
+            Prefetch('store_inventories', queryset=StoreInventory.objects.select_related('store')),
+        )
+        return super().get_queryset().prefetch_related(
+            Prefetch('variants', queryset=variants_qs),
+            'images',
+        ).distinct()
+
+
+class ProductImageViewSet(viewsets.ModelViewSet):
+    queryset = ProductImage.objects.select_related('product').all()
+    serializer_class = ProductImageSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
+    filterset_fields = ['product', 'is_primary']
+    ordering_fields = ['sort_order', 'created_at']
+
+    def perform_create(self, serializer):
+        serializer.save()
+
+
+class ShopBannerViewSet(viewsets.ModelViewSet):
+    queryset = ShopBanner.objects.all()
+    serializer_class = ShopBannerSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    pagination_class = None
+    filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
+    filterset_fields = ['is_active']
+    ordering_fields = ['sort_order', 'created_at']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if not self.request.user.is_authenticated:
+            return qs.filter(is_active=True)
+        return qs
 
 
 class VariantViewSet(viewsets.ModelViewSet):
@@ -150,9 +214,14 @@ class VariantViewSet(viewsets.ModelViewSet):
     serializer_class = VariantSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filter_backends = [StoreScopeFilterBackend, DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['product', 'size', 'color', 'is_active']
+    filterset_fields = ['product', 'size', 'color', 'is_active', 'barcode_source', 'barcode_status']
     search_fields = ['sku', 'barcode', 'product__name', 'product__style_code']
     ordering_fields = ['sku', 'price', 'created_at']
+
+    def get_queryset(self):
+        return super().get_queryset().prefetch_related(
+            Prefetch('store_inventories', queryset=StoreInventory.objects.select_related('store')),
+        )
 
 
 class StoreInventoryPagination(PageNumberPagination):
@@ -797,6 +866,7 @@ class SyncPushView(APIView):
             "acked_event_ids": result["acked_event_ids"],
             "processed_count": result["processed_count"],
             "skipped_count": result["skipped_count"],
+            "skipped_events": result["skipped_events"],
             "errors": result["errors"],
         }, status=status.HTTP_200_OK)
 
@@ -878,11 +948,18 @@ class SyncRegisterView(APIView):
         latest_visible_seq = server_events_for_store_queryset(store).order_by(
             '-seq_id'
         ).values_list('seq_id', flat=True).first() or 0
+        discounts = DiscountSerializer(
+            Discount.objects.filter(is_active=True).prefetch_related('variants'),
+            many=True,
+        ).data
         return Response({
             "store_id": _location_key(store),
             "device_id": state.device_id,
             "device_secret": state.device_secret,
             "latest_seq": latest_visible_seq,
+            "tax_rate_percent": str(OrganizationSettings.load().tax_rate_percent),
+            "currency_code": CURRENCY_CODE,
+            "discounts": discounts,
         }, status=status.HTTP_200_OK)
 
 
@@ -1105,6 +1182,7 @@ class SyncBundleView(APIView):
             "acked_event_ids": result["acked_event_ids"],
             "processed_count": result["processed_count"],
             "skipped_count": result["skipped_count"],
+            "skipped_events": result["skipped_events"],
             "errors": result["errors"],
             "after_seq": last_applied_seq,
             "last_applied_seq": last_applied_seq,
@@ -1121,6 +1199,247 @@ class SyncBundleView(APIView):
 # ─────────────────────────────────────────────────────────────────────────────
 # Sale & SaleItem ViewSets
 # ─────────────────────────────────────────────────────────────────────────────
+
+class BarcodeLookupView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from .barcode_lookup import lookup_barcode
+
+        code = request.query_params.get('code') or request.query_params.get('barcode') or ''
+        return Response(lookup_barcode(code))
+
+
+class BarcodeQueueView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        rows = Variant.objects.select_related('product').prefetch_related('store_inventories').filter(
+            barcode_source=Variant.BarcodeSource.GENERATED,
+            barcode_status=Variant.BarcodeStatus.GENERATED,
+        ).order_by('product__name', 'sku')
+        return Response(VariantSerializer(rows, many=True).data)
+
+
+class BarcodePrintConfirmView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from .barcode import mark_variants_printed
+
+        ids = request.data.get('variant_ids') or []
+        if isinstance(ids, str):
+            ids = [ids]
+        if not isinstance(ids, list) or not ids:
+            raise ValidationError({'variant_ids': 'Select at least one generated barcode to confirm.'})
+        changed = mark_variants_printed(ids, printed_at=request.data.get('printed_at'))
+        return Response({
+            'printed_count': len(changed),
+            'variant_ids': [str(row.id) for row in changed],
+        })
+
+
+class QzCertificateView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        from .qz_auth import read_certificate
+
+        try:
+            return Response({'certificate': read_certificate()})
+        except FileNotFoundError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+class QzSetupView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        from django.http import HttpResponse
+
+        from .qz_setup import content_type_for, detect_os, filename_for, html_installer, script_for
+
+        kind = (request.query_params.get('format') or request.query_params.get('os') or 'html').lower()
+        try:
+            if kind in ('html', 'page', ''):
+                response = HttpResponse(html_installer(), content_type=content_type_for('html'))
+                response['Cache-Control'] = 'no-store'
+                return response
+            os_name = kind if kind in {'linux', 'windows', 'macos'} else detect_os(request.META.get('HTTP_USER_AGENT', ''))
+            body = script_for(os_name)
+            response = HttpResponse(body, content_type=content_type_for(os_name))
+            response['Content-Disposition'] = f'attachment; filename="{filename_for(os_name)}"'
+            response['Cache-Control'] = 'no-store'
+            return response
+        except FileNotFoundError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+class QzSignView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from .qz_auth import sign_request
+
+        message = request.data.get('request') or request.data.get('toSign') or ''
+        if not str(message).strip():
+            raise ValidationError({'request': 'QZ Tray signing payload is required.'})
+        try:
+            return Response({'signature': sign_request(str(message))})
+        except FileNotFoundError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except RuntimeError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+class OrganizationSettingsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response(OrganizationSettingsSerializer(OrganizationSettings.load()).data)
+
+    def patch(self, request):
+        if not IsAdminOrOwner().has_permission(request, self):
+            raise PermissionDenied('Only an owner can change the tax rate.')
+        serializer = OrganizationSettingsSerializer(
+            OrganizationSettings.load(),
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class DiscountViewSet(viewsets.ModelViewSet):
+    queryset = Discount.objects.select_related('created_by', 'store').prefetch_related('variants').all()
+    serializer_class = DiscountSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['is_active', 'source', 'discount_type', 'store']
+    search_fields = ['name', 'customer_name', 'customer_phone']
+    ordering_fields = ['created_at', 'name']
+
+    def perform_update(self, serializer):
+        instance = self.get_object()
+        is_owner = IsAdminOrOwner().has_permission(self.request, self)
+        if not is_owner:
+            if instance.source == Discount.Source.ADMIN or instance.created_by_id != self.request.user.id:
+                raise PermissionDenied('Only an owner can edit admin or another worker discounts.')
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if not IsAdminOrOwner().has_permission(self.request, self):
+            raise PermissionDenied('Only an owner can delete discounts. Deactivate instead.')
+        instance.delete()
+
+
+class CreditPaymentViewSet(viewsets.ModelViewSet):
+    queryset = CreditPayment.objects.select_related('sale', 'received_by').all()
+    serializer_class = CreditPaymentSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
+    filterset_fields = ['sale', 'customer_phone']
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        with transaction.atomic():
+            payment = serializer.save(
+                received_by=user if user.is_authenticated else None,
+                cashier_name=serializer.validated_data.get('cashier_name') or user.username,
+                customer_phone=serializer.validated_data.get('customer_phone')
+                or serializer.validated_data['sale'].customer_phone,
+            )
+            try:
+                sale = apply_credit_payment(payment)
+            except ValueError as exc:
+                raise ValidationError({'amount': str(exc)})
+            log_server_event(
+                'CREDIT_PAYMENT_CREATED',
+                store=sale.store,
+                payload={
+                    'id': str(payment.id),
+                    'sale_id': str(payment.sale_id),
+                    'customer_phone': payment.customer_phone,
+                    'amount': str(payment.amount),
+                    'amount_paid': str(sale.amount_paid),
+                    'amount_on_credit': str(sale.amount_on_credit),
+                    'cashier_name': payment.cashier_name,
+                    'notes': payment.notes,
+                    'received_at': payment.received_at.isoformat() if payment.received_at else timezone.now().isoformat(),
+                },
+            )
+
+
+class CustomerAccountViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ['phone', 'name']
+    ordering_fields = ['balance', 'updated_at', 'name', 'phone']
+    ordering = ['-balance', '-updated_at']
+
+    def get_queryset(self):
+        credit_sales = Sale.objects.filter(
+            status=Sale.Status.COMPLETED,
+            customer_phone=OuterRef('phone'),
+            credit_original_amount__gt=0,
+        )
+        open_credit_sales = credit_sales.filter(amount_on_credit__gt=0)
+
+        issued_subquery = (
+            credit_sales.values('customer_phone')
+            .annotate(total=Sum('credit_original_amount'))
+            .values('total')[:1]
+        )
+        count_subquery = (
+            credit_sales.values('customer_phone')
+            .annotate(cnt=Count('id'))
+            .values('cnt')[:1]
+        )
+        open_count_subquery = (
+            open_credit_sales.values('customer_phone')
+            .annotate(cnt=Count('id'))
+            .values('cnt')[:1]
+        )
+        last_credit_subquery = (
+            credit_sales.values('customer_phone')
+            .annotate(latest=Max('sold_at'))
+            .values('latest')[:1]
+        )
+
+        qs = CustomerAccount.objects.annotate(
+            ann_total_credit_issued=Coalesce(
+                Subquery(issued_subquery, output_field=DecimalField(max_digits=14, decimal_places=2)),
+                Value(0, output_field=DecimalField(max_digits=14, decimal_places=2)),
+            ),
+            ann_credit_sales_count=Coalesce(
+                Subquery(count_subquery, output_field=IntegerField()),
+                Value(0, output_field=IntegerField()),
+            ),
+            ann_open_credit_sales_count=Coalesce(
+                Subquery(open_count_subquery, output_field=IntegerField()),
+                Value(0, output_field=IntegerField()),
+            ),
+            ann_last_credit_at=Subquery(last_credit_subquery),
+        )
+
+        status_filter = (self.request.query_params.get('status') or '').strip().lower()
+        if status_filter == 'outstanding':
+            qs = qs.filter(balance__gt=0)
+        elif status_filter == 'settled':
+            qs = qs.filter(balance__lte=0)
+        elif status_filter == 'partial':
+            qs = qs.filter(balance__gt=0, balance__lt=F('ann_total_credit_issued'))
+        elif status_filter == 'unpaid':
+            qs = qs.filter(balance__gt=0, balance__gte=F('ann_total_credit_issued'))
+        return qs
+
+    def get_serializer_class(self):
+        if self.action == 'retrieve':
+            return CustomerAccountDetailSerializer
+        return CustomerAccountSerializer
+
 
 class SaleViewSet(viewsets.ModelViewSet):
     """
@@ -1146,25 +1465,33 @@ class SaleViewSet(viewsets.ModelViewSet):
     """
     permission_classes = [permissions.IsAuthenticated]
     filter_backends    = [StoreScopeFilterBackend, DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields   = ['store', 'status', 'payment_method', 'sync_event']
-    search_fields      = ['receipt_number', 'cashier_name', 'customer_name',
+    filterset_fields   = ['store', 'status', 'payment_method', 'sync_event', 'discount']
+    search_fields      = ['receipt_number', 'cashier_name', 'customer_name', 'customer_phone',
                           'store__name', 'store__code']
     ordering_fields    = ['sold_at', 'total_amount', 'created_at']
     ordering           = ['-sold_at']
 
     def get_queryset(self):
         qs = Sale.objects.select_related(
-            'store', 'sync_event'
+            'store', 'sync_event', 'discount', 'cashier'
         ).prefetch_related(
-            'items', 'items__variant', 'items__variant__product'
+            'items', 'items__variant', 'items__variant__product', 'credit_payments', 'credit_payments__received_by'
         ).all()
 
         sold_after  = self.request.query_params.get('sold_at_after')
         sold_before = self.request.query_params.get('sold_at_before')
+        has_credit  = (self.request.query_params.get('has_credit') or '').lower()
+        is_discounted = (self.request.query_params.get('is_discounted') or '').lower()
         if sold_after:
             qs = qs.filter(sold_at__gte=sold_after)
         if sold_before:
             qs = qs.filter(sold_at__lte=sold_before)
+        if has_credit in ('1', 'true', 'yes'):
+            qs = qs.filter(amount_on_credit__gt=0)
+        elif has_credit == 'issued':
+            qs = qs.filter(credit_original_amount__gt=0)
+        if is_discounted in ('1', 'true', 'yes'):
+            qs = qs.filter(Q(discount_amount__gt=0) | Q(discount__isnull=False))
         return qs
 
     def get_serializer_class(self):
@@ -1276,6 +1603,81 @@ class AnalyticsSummaryView(APIView):
             filtered_ledger = ledger_qs.filter(timestamp__gte=start_time)
         else:
             filtered_ledger = ledger_qs
+
+        sales_qs = Sale.objects.filter(status=Sale.Status.COMPLETED)
+        if resolved_store == 'storage':
+            sales_qs = sales_qs.filter(store__isnull=True)
+        elif isinstance(resolved_store, Store):
+            sales_qs = sales_qs.filter(store=resolved_store)
+        if start_time:
+            sales_qs = sales_qs.filter(sold_at__gte=start_time)
+        sale_money = sales_qs.aggregate(
+            subtotal=Sum('subtotal'),
+            discount_total=Sum('discount_amount'),
+            tax_collected=Sum('tax_amount'),
+            credit_issued=Sum('credit_original_amount'),
+            credit_outstanding=Sum('amount_on_credit'),
+            collected=Sum('amount_paid'),
+            ticket_total=Sum('total_amount'),
+        )
+        sales_subtotal = float(sale_money['subtotal'] or 0)
+        total_discounts = float(sale_money['discount_total'] or 0)
+        tax_collected = float(sale_money['tax_collected'] or 0)
+        credit_issued = float(sale_money['credit_issued'] or 0)
+        credit_outstanding = float(sale_money['credit_outstanding'] or 0)
+        cash_collected = float(sale_money['collected'] or 0)
+        ticket_total = float(sale_money['ticket_total'] or 0)
+        net_sales_ex_tax = max(0.0, sales_subtotal - total_discounts)
+        credit_repaid = max(0.0, credit_issued - credit_outstanding)
+        credit_sales_count = sales_qs.filter(credit_original_amount__gt=0).count()
+        credit_outstanding_count = sales_qs.filter(amount_on_credit__gt=0).count()
+        discounted_sales_count = sales_qs.filter(Q(discount_amount__gt=0) | Q(discount__isnull=False)).count()
+
+        top_discounts_rows = (
+            sales_qs.filter(Q(discount_amount__gt=0) | Q(discount__isnull=False))
+            .values('discount_id', 'discount_name', 'discount_type', 'discount__source', 'discount__created_by__username')
+            .annotate(
+                uses=Count('id'),
+                discount_total=Sum('discount_amount'),
+                sales_total=Sum('total_amount'),
+            )
+            .order_by('-discount_total', '-uses')[:6]
+        )
+        top_discounts = [
+            {
+                'discount_id': str(row['discount_id']) if row['discount_id'] else None,
+                'name': row['discount_name'] or 'Manual discount',
+                'discount_type': row['discount_type'] or '',
+                'source': row['discount__source'] or 'POS_ADHOC',
+                'created_by': row['discount__created_by__username'] or '',
+                'uses': int(row['uses'] or 0),
+                'discount_total': round(float(row['discount_total'] or 0), 2),
+                'sales_total': round(float(row['sales_total'] or 0), 2),
+            }
+            for row in top_discounts_rows
+        ]
+
+        credit_variant_rows = (
+            SaleItem.objects.filter(sale__in=sales_qs.filter(credit_original_amount__gt=0))
+            .values('variant_id', 'variant__sku', 'variant__product__name')
+            .annotate(
+                units=Sum('quantity'),
+                line_total=Sum('line_total'),
+                sales_count=Count('sale_id', distinct=True),
+            )
+            .order_by('-line_total', '-units')[:6]
+        )
+        credit_by_variant = [
+            {
+                'variant_id': str(row['variant_id']),
+                'sku': row['variant__sku'] or 'SKU',
+                'product_name': row['variant__product__name'] or 'Product',
+                'units': int(row['units'] or 0),
+                'line_total': round(float(row['line_total'] or 0), 2),
+                'sales_count': int(row['sales_count'] or 0),
+            }
+            for row in credit_variant_rows
+        ]
 
         # 3. Comprehensive Analytics from StockLedgerEntry
         # Fetch entries into memory for fast multi-angle aggregations
@@ -1581,9 +1983,23 @@ class AnalyticsSummaryView(APIView):
                 "total_stock_units": total_stock_units,
                 "active_styles_count": active_styles_count,
                 "negative_skus_count": negative_skus_count,
+                "sales_subtotal": round(sales_subtotal, 2),
+                "net_sales_ex_tax": round(net_sales_ex_tax, 2),
+                "total_discounts": round(total_discounts, 2),
+                "discounted_sales_count": discounted_sales_count,
+                "tax_collected": round(tax_collected, 2),
+                "credit_issued": round(credit_issued, 2),
+                "credit_outstanding": round(credit_outstanding, 2),
+                "credit_repaid": round(credit_repaid, 2),
+                "credit_sales_count": credit_sales_count,
+                "credit_outstanding_count": credit_outstanding_count,
+                "cash_collected": round(cash_collected, 2),
+                "ticket_total": round(ticket_total, 2),
             },
             "actions_summary": actions_summary,
             "top_products": top_products,
+            "top_discounts": top_discounts,
+            "credit_by_variant": credit_by_variant,
             "timeline": timeline,
             "store_breakdown": store_breakdown,
             "edge_telemetry": edge_telemetry,

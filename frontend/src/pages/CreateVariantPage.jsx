@@ -63,7 +63,7 @@ export default function CreateVariantPage() {
       await queryClient.invalidateQueries({ queryKey: ['variants'] });
       await queryClient.invalidateQueries({ queryKey: ['product', formData.product] });
 
-      navigate(`/variants/${createdVariant.id}`);
+      navigate(`/backend/variants/${createdVariant.id}`);
     } catch (err) {
       setErrorMsg(formatApiError(err, 'Could not save the variant. Check size, color, and unique SKU.'));
     } finally {
@@ -75,13 +75,13 @@ export default function CreateVariantPage() {
     <main className="flex-1 p-3 sm:p-space-lg max-w-3xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant flex-wrap">
-        <Link to="/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
+        <Link to="/backend/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
           <span className="material-symbols-outlined text-[14px]">inventory_2</span>Catalog
         </Link>
         <span className="material-symbols-outlined text-[14px]">chevron_right</span>
         {formData.product && selectedProduct && (
           <>
-            <Link to={`/catalog/${formData.product}`} className="hover:text-primary transition-colors truncate max-w-[150px]">
+            <Link to={`/backend/catalog/${formData.product}`} className="hover:text-primary transition-colors truncate max-w-[150px]">
               {selectedProduct.name}
             </Link>
             <span className="material-symbols-outlined text-[14px]">chevron_right</span>
@@ -163,7 +163,7 @@ export default function CreateVariantPage() {
 
             <div>
               <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                Retail Price ($) <span className="text-error">*</span>
+                Retail Price (ERN) <span className="text-error">*</span>
               </label>
               <input
                 type="number"
@@ -179,7 +179,7 @@ export default function CreateVariantPage() {
 
             <div>
               <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                Unit Cost ($)
+                Unit Cost (ERN)
               </label>
               <input
                 type="number"

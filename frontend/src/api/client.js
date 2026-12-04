@@ -23,10 +23,13 @@ export async function apiClient(endpoint, options = {}) {
 
   const token = getToken();
 
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const defaultHeaders = {
-    'Content-Type': 'application/json',
     Accept: 'application/json',
   };
+  if (!isFormData) {
+    defaultHeaders['Content-Type'] = 'application/json';
+  }
 
   if (token) {
     defaultHeaders['Authorization'] = `Token ${token}`;
@@ -52,7 +55,7 @@ export async function apiClient(endpoint, options = {}) {
   };
 
   if (body) {
-    config.body = JSON.stringify(body);
+    config.body = isFormData ? body : JSON.stringify(body);
   }
 
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;

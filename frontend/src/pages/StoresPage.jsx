@@ -10,6 +10,7 @@ export default function StoresPage() {
   const [sortBy, setSortBy] = useState('name_asc'); // 'name_asc' | 'name_desc' | 'code_asc'
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [formData, setFormData] = useState({
@@ -92,9 +93,14 @@ export default function StoresPage() {
         is_active: formData.is_active,
       };
 
-      await apiClient.post('/api/stores/', payload);
+      if (editingId) {
+        await apiClient.patch(`/api/stores/${editingId}/`, payload);
+      } else {
+        await apiClient.post('/api/stores/', payload);
+      }
       await queryClient.invalidateQueries({ queryKey: ['stores'] });
       setIsDrawerOpen(false);
+      setEditingId(null);
       setFormData({
         name: '',
         code: '',
@@ -143,6 +149,8 @@ export default function StoresPage() {
             type="button"
             onClick={() => {
               setErrorMsg('');
+              setEditingId(null);
+              setFormData({ name: '', code: '', address: '', phone: '', is_active: true });
               setIsDrawerOpen(true);
             }}
             className="h-10 px-space-md sm:px-space-lg bg-primary hover:bg-primary-container text-on-primary font-body-md text-body-md font-semibold rounded-lg shadow-sm flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
@@ -314,20 +322,40 @@ export default function StoresPage() {
                   {store.is_active ? 'ACTIVE' : 'INACTIVE'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const assigned = users
-                    .filter((u) => (u.stores || []).map(Number).includes(Number(store.id)))
-                    .map((u) => u.id);
-                  setAssignStore(store);
-                  setAssignUserIds(assigned);
-                  setAssignError('');
-                }}
-                className="mt-2 h-9 w-full rounded-lg border border-outline-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container"
-              >
-                Assign workers ({users.filter((u) => (u.stores || []).map(Number).includes(Number(store.id))).length})
-              </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingId(store.id);
+                    setFormData({
+                      name: store.name || '',
+                      code: store.code || '',
+                      address: store.address || '',
+                      phone: store.phone || '',
+                      is_active: store.is_active !== false,
+                    });
+                    setErrorMsg('');
+                    setIsDrawerOpen(true);
+                  }}
+                  className="h-9 rounded-lg border border-outline-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container"
+                >
+                  Edit store
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const assigned = users
+                      .filter((u) => (u.stores || []).map(Number).includes(Number(store.id)))
+                      .map((u) => u.id);
+                    setAssignStore(store);
+                    setAssignUserIds(assigned);
+                    setAssignError('');
+                  }}
+                  className="h-9 rounded-lg border border-outline-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container"
+                >
+                  Assign workers ({users.filter((u) => (u.stores || []).map(Number).includes(Number(store.id))).length})
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -408,7 +436,7 @@ export default function StoresPage() {
                   <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
                     <span className="material-symbols-outlined text-[18px]">add_business</span>
                   </div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">Create Store Location</h2>
+                  <h2 className="font-headline-sm text-headline-sm text-on-surface">{editingId ? 'Edit Store' : 'Create Store Location'}</h2>
                 </div>
                 <button
                   type="button"
@@ -517,7 +545,7 @@ export default function StoresPage() {
                 disabled={isSubmitting}
                 className="flex-1 h-11 bg-primary hover:bg-primary-container text-on-primary font-body-md font-semibold rounded-lg shadow-md transition-colors disabled:opacity-60 cursor-pointer"
               >
-                {isSubmitting ? 'Creating…' : 'Save Store'}
+                {isSubmitting ? 'Saving…' : editingId ? 'Save changes' : 'Save Store'}
               </button>
             </div>
           </div>

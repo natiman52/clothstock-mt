@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context';
 import { formatApiError } from '../utils/apiError';
 
@@ -319,6 +320,11 @@ export function LoginPage({ onLoginSuccess }) {
           </div>
 
           {/* Operational Footer Controls */}
+          <div className="w-full flex items-center justify-center mt-space-md">
+            <Link to="/" className="font-label-sm text-sm font-semibold text-primary">
+              Browse the shop
+            </Link>
+          </div>
           <div className="w-full flex items-center justify-between mt-space-md px-space-xs text-on-surface-variant">
             <div className="flex items-center gap-space-xs font-label-sm text-label-sm">
               <span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>

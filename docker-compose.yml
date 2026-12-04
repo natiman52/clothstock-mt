@@ -9,6 +9,8 @@ x-backend-env: &backend-env
   MYSQL_HOST: "db"
   MYSQL_PORT: ${MYSQL_PORT:-3306}
   VITE_API_URL: ${VITE_API_URL}
+  BARCODE_LOOKUP_API_KEY: ${BARCODE_LOOKUP_API_KEY:-}
+  QZ_KEY_PASSWORD: ${QZ_KEY_PASSWORD:-1234}
 
 services:
   db:

@@ -78,6 +78,7 @@
  * @property {string} cashierName
  * @property {number} lastAppliedSeq
  * @property {boolean} hasToken
+ * @property {string} [qzPrinterName]
  */
 
 export {};

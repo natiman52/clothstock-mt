@@ -17,6 +17,8 @@ from .models import (
     StockLedgerEntry,
     Sale,
     SaleItem,
+    Discount,
+    OrganizationSettings,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,6 +158,9 @@ def variant_saved_handler(sender, instance, created, **kwargs):
         'product_id': str(instance.product_id),
         'sku': instance.sku,
         'barcode': instance.barcode,
+        'barcode_source': instance.barcode_source,
+        'barcode_status': instance.barcode_status,
+        'printed_at': instance.printed_at.isoformat() if instance.printed_at else None,
         'size': instance.size,
         'color': instance.color,
         'price': str(instance.price),
@@ -306,17 +311,21 @@ def sale_saved_handler(sender, instance, created, **kwargs):
     payload = {
         'sale_id':        str(instance.id),
         'store_id':       instance.store_id,
-        'store_code':     instance.store.code,
+        'store_code':     instance.store.code if instance.store else 'STORAGE',
         'receipt_number': instance.receipt_number,
         'sold_at':        instance.sold_at.isoformat(),
         'payment_method': instance.payment_method,
         'status':         instance.status,
         'subtotal':       str(instance.subtotal),
         'discount':       str(instance.discount_amount),
+        'tax_rate_percent': str(instance.tax_rate_percent),
         'tax':            str(instance.tax_amount),
         'total':          str(instance.total_amount),
+        'amount_paid':    str(instance.amount_paid),
+        'amount_on_credit': str(instance.amount_on_credit),
         'cashier':        instance.cashier_name,
         'customer':       instance.customer_name,
+        'customer_phone': instance.customer_phone,
     }
     log_server_event('SALE_CREATED', store=instance.store, payload=payload)
 
@@ -336,7 +345,7 @@ def sale_status_changed_handler(sender, instance, created, **kwargs):
 
     payload = {
         'sale_id':        str(instance.id),
-        'store_code':     instance.store.code,
+        'store_code':     instance.store.code if instance.store else 'STORAGE',
         'receipt_number': instance.receipt_number,
         'status':         instance.status,
         'total':          str(instance.total_amount),
@@ -351,9 +360,66 @@ def sale_deleted_handler(sender, instance, **kwargs):
         return
     payload = {
         'sale_id':    str(instance.id),
-        'store_code': instance.store.code,
+        'store_code': instance.store.code if instance.store else 'STORAGE',
     }
     log_server_event('SALE_DELETED', store=instance.store, payload=payload)
+
+
+def _discount_event_payload(instance):
+    return {
+        'id': str(instance.id),
+        'name': instance.name,
+        'discount_type': instance.discount_type,
+        'value': str(instance.value),
+        'is_active': instance.is_active,
+        'source': instance.source,
+        'one_shot': instance.one_shot,
+        'store_id': instance.store_id,
+        'created_by_id': instance.created_by_id,
+        'created_by_name': instance.created_by.username if instance.created_by_id else '',
+        'customer_name': instance.customer_name,
+        'customer_phone': instance.customer_phone,
+        'variant_ids': [str(pk) for pk in instance.variants.values_list('id', flat=True)],
+        'updated_at': instance.updated_at.isoformat() if instance.updated_at else timezone.now().isoformat(),
+    }
+
+
+@receiver(post_save, sender=Discount)
+def discount_saved_handler(sender, instance, created, **kwargs):
+    if _server_events_suppressed() or getattr(instance, '_skip_server_event', False):
+        return
+    event_type = 'DISCOUNT_CREATED' if created else 'DISCOUNT_UPDATED'
+    log_server_event(event_type, store=None, payload=_discount_event_payload(instance))
+
+
+@receiver(post_delete, sender=Discount)
+def discount_deleted_handler(sender, instance, **kwargs):
+    if _server_events_suppressed() or getattr(instance, '_skip_server_event', False):
+        return
+    log_server_event('DISCOUNT_DELETED', store=None, payload={'id': str(instance.id)})
+
+
+@receiver(m2m_changed, sender=Discount.variants.through)
+def discount_variants_changed(sender, instance, action, **kwargs):
+    if action not in ('post_add', 'post_remove', 'post_clear'):
+        return
+    if _server_events_suppressed() or getattr(instance, '_skip_server_event', False):
+        return
+    log_server_event('DISCOUNT_UPDATED', store=None, payload=_discount_event_payload(instance))
+
+
+@receiver(post_save, sender=OrganizationSettings)
+def organization_settings_saved(sender, instance, **kwargs):
+    if _server_events_suppressed() or getattr(instance, '_skip_server_event', False):
+        return
+    log_server_event(
+        'SETTINGS_UPDATED',
+        store=None,
+        payload={
+            'tax_rate_percent': str(instance.tax_rate_percent),
+            'updated_at': instance.updated_at.isoformat() if instance.updated_at else timezone.now().isoformat(),
+        },
+    )
 
 
 @receiver(post_save, sender=SaleItem)

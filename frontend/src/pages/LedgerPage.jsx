@@ -2,6 +2,8 @@ import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from '../context';
 import apiClient from '../api/client';
+import VariantIdentity from '../components/catalog/VariantIdentity';
+import formatMoney from '../utils/formatMoney';
 
 const REASON_META = {
   SALE:                     { icon: 'shopping_cart',    color: 'text-error',        badge: 'SALE',      badgeClass: 'bg-error-container text-on-error-container' },
@@ -386,12 +388,7 @@ export default function LedgerPage() {
                 <div className="flex items-center gap-3">
                   <span className={`material-symbols-outlined ${meta.color} text-[20px] shrink-0`}>{meta.icon}</span>
                   <div className="flex flex-col min-w-0">
-                    <span className="font-body-md font-semibold text-on-surface truncate">
-                      {entry.sku}
-                      {entry.productName && (
-                        <span className="text-on-surface-variant font-normal ml-1">({entry.productName})</span>
-                      )}
-                    </span>
+                    <VariantIdentity name={entry.productName} sku={entry.sku} compact />
                     <span className="font-label-sm text-[10px] text-outline font-mono truncate">
                       {entry.storeName}
                       {entry.syncSource ? ` • ${entry.syncSource}` : ''}
@@ -404,11 +401,11 @@ export default function LedgerPage() {
                   {entry.unitPrice != null && (
                     <div className="flex flex-col text-right">
                       <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">
-                        @ ${entry.unitPrice.toFixed(2)}
+                        @ {formatMoney(entry.unitPrice)}
                       </span>
                       {entry.unitCost != null && (
                         <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">
-                          Cost ${entry.unitCost.toFixed(2)}
+                          Cost {formatMoney(entry.unitCost)}
                         </span>
                       )}
                     </div>

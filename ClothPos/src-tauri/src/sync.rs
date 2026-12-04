@@ -466,28 +466,7 @@ pub(crate) fn apply_server_event(
             if id.is_empty() {
                 return Ok(());
             }
-            conn.execute(
-                "INSERT INTO variants (id, product_id, sku, barcode, size, color, price, cost, is_active)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-                 ON CONFLICT(id) DO UPDATE SET
-                    product_id = excluded.product_id, sku = excluded.sku, barcode = excluded.barcode,
-                    size = excluded.size, color = excluded.color, price = excluded.price,
-                    cost = excluded.cost, is_active = excluded.is_active",
-                params![
-                    id,
-                    json_str(&payload, "product_id"),
-                    json_str(&payload, "sku"),
-                    payload
-                        .get("barcode")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.is_empty()),
-                    json_str(&payload, "size"),
-                    json_str(&payload, "color"),
-                    json_str(&payload, "price"),
-                    json_str(&payload, "cost"),
-                    if json_bool(&payload, "is_active") { 1 } else { 0 },
-                ],
-            )?;
+            upsert_variant(conn, payload)?;
         }
         "VARIANT_DELETED" => {
             let id = json_str(&payload, "id");
@@ -497,6 +476,24 @@ pub(crate) fn apply_server_event(
         }
         "USER_CREATED" | "USER_UPDATED" | "USER_STORES_UPDATED" => {
             upsert_staff_user(conn, &payload)?;
+        }
+        "SETTINGS_UPDATED" => {
+            apply_settings_payload(conn, payload)?;
+        }
+        "DISCOUNT_CREATED" | "DISCOUNT_UPDATED" => {
+            upsert_discount(conn, payload)?;
+        }
+        "DISCOUNT_DELETED" => {
+            let id = json_str(payload, "id");
+            if !id.is_empty() {
+                conn.execute("DELETE FROM discounts WHERE id = ?1", params![id])?;
+            }
+        }
+        "CREDIT_PAYMENT_CREATED" => {
+            apply_credit_payment_event(conn, payload)?;
+        }
+        "BARCODE_PRINTED" => {
+            apply_barcode_printed(conn, payload)?;
         }
         _ => {}
     }
@@ -769,7 +766,193 @@ fn bootstrap_catalog(
         }
     }
     refresh_inventory(conn, api_url, token, store_id)?;
+    let _ = refresh_finance_state(conn, api_url, token);
     Ok(imported)
+}
+
+pub(crate) fn apply_settings_payload(conn: &Connection, payload: &Value) -> PosResult<()> {
+    let rate = json_str(payload, "tax_rate_percent");
+    if !rate.is_empty() {
+        crate::db::set_setting(conn, "tax_rate_percent", &rate)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn upsert_discount(conn: &Connection, discount: &Value) -> PosResult<()> {
+    let id = json_str(discount, "id");
+    if id.is_empty() {
+        return Ok(());
+    }
+    let variant_ids: Vec<String> = discount
+        .get("variant_ids")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| {
+                    item.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| item.as_i64().map(|n| n.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let variant_ids_json = serde_json::to_string(&variant_ids).unwrap_or_else(|_| "[]".to_string());
+    let store_id = discount
+        .get("store_id")
+        .or_else(|| discount.get("store"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .or_else(|| v.as_i64().map(|n| n.to_string()))
+        });
+    conn.execute(
+        "INSERT INTO discounts (
+            id, name, discount_type, value, is_active, source, one_shot,
+            store_id, created_by_name, customer_name, customer_phone, variant_ids_json, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+         ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            discount_type = excluded.discount_type,
+            value = excluded.value,
+            is_active = excluded.is_active,
+            source = excluded.source,
+            one_shot = excluded.one_shot,
+            store_id = excluded.store_id,
+            created_by_name = excluded.created_by_name,
+            customer_name = excluded.customer_name,
+            customer_phone = excluded.customer_phone,
+            variant_ids_json = excluded.variant_ids_json,
+            updated_at = excluded.updated_at",
+        params![
+            id,
+            json_str(discount, "name"),
+            {
+                let dt = json_str(discount, "discount_type");
+                if dt.is_empty() { "PERCENT".to_string() } else { dt }
+            },
+            {
+                let v = json_str(discount, "value");
+                if v.is_empty() { "0.00".to_string() } else { v }
+            },
+            if json_bool(discount, "is_active") { 1 } else { 0 },
+            {
+                let src = json_str(discount, "source");
+                if src.is_empty() { "ADMIN".to_string() } else { src }
+            },
+            if matches!(discount.get("one_shot"), Some(Value::Bool(true)))
+                || json_i64(discount, "one_shot") == Some(1)
+            {
+                1
+            } else {
+                0
+            },
+            store_id,
+            json_str(discount, "created_by_name"),
+            json_str(discount, "customer_name"),
+            json_str(discount, "customer_phone"),
+            variant_ids_json,
+            json_str(discount, "updated_at"),
+        ],
+    )?;
+    Ok(())
+}
+
+fn apply_credit_payment_event(conn: &Connection, payload: &Value) -> PosResult<()> {
+    let payment_id = json_str(payload, "id");
+    let sale_id = json_str(payload, "sale_id");
+    if payment_id.is_empty() || sale_id.is_empty() {
+        return Ok(());
+    }
+    let sale_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sales WHERE id = ?1)",
+        params![sale_id],
+        |row| row.get(0),
+    )?;
+    if !sale_exists {
+        return Ok(());
+    }
+    let already_recorded: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM credit_payments WHERE id = ?1)",
+        params![payment_id],
+        |row| row.get(0),
+    )?;
+    if already_recorded {
+        conn.execute(
+            "UPDATE credit_payments SET sync_status = 'SYNCED' WHERE id = ?1",
+            params![payment_id],
+        )?;
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT INTO credit_payments (id, sale_id, customer_phone, amount, cashier_name, notes, received_at, sync_status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'SYNCED')",
+        params![
+            payment_id,
+            sale_id,
+            json_str(payload, "customer_phone"),
+            json_str(payload, "amount"),
+            json_str(payload, "cashier_name"),
+            json_str(payload, "notes"),
+            json_str(payload, "received_at"),
+        ],
+    )?;
+    let next_paid = json_str(payload, "amount_paid");
+    let next_credit = json_str(payload, "amount_on_credit");
+    if !next_paid.is_empty() && !next_credit.is_empty() {
+        let has_pending_local: bool = conn
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM pending_sync_events
+                    WHERE event_type = 'CREDIT_PAYMENT'
+                      AND status IN ('PENDING', 'EXPORTED')
+                      AND json_extract(payload_json, '$.sale_id') = ?1
+                )",
+                params![sale_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+        let local_credit: String = conn
+            .query_row(
+                "SELECT amount_on_credit FROM sales WHERE id = ?1",
+                params![sale_id],
+                |row| row.get(0),
+            )
+            .unwrap_or_default();
+        let local_credit_val = crate::models::parse_money(&local_credit);
+        let next_credit_val = crate::models::parse_money(&next_credit);
+
+        // If a local payment is still queued, avoid inflating local credit back up;
+        // push reconciliation will finalize the authoritative balance.
+        if !has_pending_local || next_credit_val <= local_credit_val {
+            conn.execute(
+                "UPDATE sales SET amount_paid = ?1, amount_on_credit = ?2 WHERE id = ?3",
+                params![next_paid, next_credit, sale_id],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn refresh_finance_state(
+    conn: &Connection,
+    api_url: &str,
+    token: &str,
+) -> PosResult<()> {
+    let settings_url = format!("{}/api/settings/", api_url.trim_end_matches('/'));
+    if let Ok(resp) = client().get(&settings_url).headers(auth_headers(token)).send() {
+        if resp.status().is_success() {
+            if let Ok(body) = resp.json::<Value>() {
+                apply_settings_payload(conn, &body)?;
+            }
+        }
+    }
+    if let Ok(discounts) = fetch_paginated(api_url, token, "/api/discounts/?is_active=true") {
+        for d in discounts {
+            upsert_discount(conn, &d)?;
+        }
+    }
+    crate::db::set_setting(conn, "finance_bootstrapped", "1")?;
+    Ok(())
 }
 
 fn refresh_inventory(
@@ -858,13 +1041,48 @@ fn upsert_variant(conn: &Connection, variant: &Value) -> PosResult<()> {
     if id.is_empty() || product_id.is_empty() {
         return Ok(());
     }
+    let incoming_status = {
+        let value = json_str(variant, "barcode_status");
+        if value.is_empty() {
+            "GENERATED".into()
+        } else {
+            value
+        }
+    };
+    let incoming_source = {
+        let value = json_str(variant, "barcode_source");
+        if value.is_empty() {
+            "GENERATED".into()
+        } else {
+            value
+        }
+    };
+    let current_status: Option<String> = conn
+        .query_row(
+            "SELECT barcode_status FROM variants WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let status = match current_status.as_deref() {
+        Some("PRINTED") if incoming_status != "PRINTED" && incoming_status != "FILLED" => {
+            "PRINTED".to_string()
+        }
+        _ => incoming_status,
+    };
+    let printed_at = variant
+        .get("printed_at")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty());
     conn.execute(
-        "INSERT INTO variants (id, product_id, sku, barcode, size, color, price, cost, is_active)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        "INSERT INTO variants (id, product_id, sku, barcode, size, color, price, cost, is_active, barcode_source, barcode_status, printed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT(id) DO UPDATE SET
             sku = excluded.sku, barcode = excluded.barcode, size = excluded.size,
             color = excluded.color, price = excluded.price, cost = excluded.cost,
-            is_active = excluded.is_active",
+            is_active = excluded.is_active, barcode_source = excluded.barcode_source,
+            barcode_status = excluded.barcode_status,
+            printed_at = COALESCE(excluded.printed_at, variants.printed_at)",
         params![
             id,
             product_id,
@@ -882,8 +1100,40 @@ fn upsert_variant(conn: &Connection, variant: &Value) -> PosResult<()> {
             } else {
                 0
             },
+            incoming_source,
+            status,
+            printed_at,
         ],
     )?;
+    Ok(())
+}
+
+fn apply_barcode_printed(conn: &Connection, payload: &Value) -> PosResult<()> {
+    let mut ids: Vec<String> = payload
+        .get("variant_ids")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(one) = payload.get("variant_id").and_then(Value::as_str) {
+        ids.push(one.to_string());
+    }
+    let printed_at = payload
+        .get("printed_at")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    for id in ids {
+        conn.execute(
+            "UPDATE variants
+             SET barcode_status = 'PRINTED',
+                 printed_at = CASE WHEN ?2 = '' THEN datetime('now') ELSE ?2 END
+             WHERE id = ?1 AND barcode_source = 'GENERATED'",
+            params![id, printed_at],
+        )?;
+    }
     Ok(())
 }
 
@@ -914,6 +1164,64 @@ fn fetch_paginated(api_url: &str, token: &str, path: &str) -> PosResult<Vec<Valu
         }
     }
     Ok(all)
+}
+
+pub fn qz_certificate(api_url: &str, token: &str) -> PosResult<String> {
+    if token.trim().is_empty() {
+        return Err(PosError::msg(
+            "Sign in to ClothStock so QZ Tray print requests can be signed.",
+        ));
+    }
+    let url = format!(
+        "{}/api/barcodes/qz/certificate/",
+        api_url.trim_end_matches('/')
+    );
+    let response = client().get(&url).headers(auth_headers(token)).send()?;
+    if !response.status().is_success() {
+        let body = response.text().unwrap_or_default();
+        return Err(PosError::from_http_body(
+            "Could not load the QZ Tray certificate.",
+            &body,
+        ));
+    }
+    let body: Value = response.json()?;
+    body.get("certificate")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| PosError::msg("ClothStock did not return a QZ Tray certificate."))
+}
+
+pub fn qz_sign(api_url: &str, token: &str, request: &str) -> PosResult<String> {
+    if token.trim().is_empty() {
+        return Err(PosError::msg(
+            "Sign in to ClothStock so QZ Tray print requests can be signed.",
+        ));
+    }
+    if request.trim().is_empty() {
+        return Err(PosError::msg("QZ Tray signing payload is empty."));
+    }
+    let url = format!("{}/api/barcodes/qz/sign/", api_url.trim_end_matches('/'));
+    let response = client()
+        .post(&url)
+        .headers(auth_headers(token))
+        .json(&json!({ "request": request }))
+        .send()?;
+    if !response.status().is_success() {
+        let body = response.text().unwrap_or_default();
+        return Err(PosError::from_http_body(
+            "Could not sign the QZ Tray print request.",
+            &body,
+        ));
+    }
+    let body: Value = response.json()?;
+    body.get("signature")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| PosError::msg("ClothStock did not return a QZ Tray signature."))
 }
 
 pub(crate) fn json_str(value: &Value, key: &str) -> String {

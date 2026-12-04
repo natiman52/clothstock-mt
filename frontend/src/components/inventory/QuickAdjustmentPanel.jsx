@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import VariantIdentity from '../catalog/VariantIdentity';
 
 const REASONS = [
   ['STOCK_ADJUSTMENT', 'Stock adjustment / restock'],
@@ -69,7 +70,7 @@ export default function QuickAdjustmentPanel({ stores, selectedItem, busy, onSub
       ) : (
         <form onSubmit={submit} className="mt-4 space-y-3">
           <div className="rounded-lg bg-surface-container-low p-3">
-            <p className="font-mono text-sm font-bold text-on-surface">{selectedItem.sku} · {selectedItem.name}</p>
+            <VariantIdentity name={selectedItem.name} sku={selectedItem.sku} compact />
             <p className="mt-1 text-sm text-on-surface-variant">{selectedItem.storeName} · Current stock: <strong>{selectedItem.quantity}</strong></p>
           </div>
 

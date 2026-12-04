@@ -65,7 +65,7 @@ export default function InventoryAdjustPage() {
   const [inventoryPage, setInventoryPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState(null);
   const [workflow, setWorkflow] = useState(() => (
-    searchParams.get('variant') ? 'stock' : 'stock'
+    searchParams.get('variant') ? 'stock' : 'transfer'
   ));
   const [notice, setNotice] = useState('');
   const [stockStore, setStockStore] = useState(() => (
@@ -297,10 +297,10 @@ export default function InventoryAdjustPage() {
           <p className="font-label-sm font-semibold uppercase tracking-wider text-secondary">Stock control</p>
           <h1 className="mt-1 font-headline-lg text-on-surface">Store inventory</h1>
           <p className="mt-1 max-w-2xl text-sm text-on-surface-variant">
-            Review stock by location, record a stock movement (set / add / subtract), or transfer between stores.
+            Transfer stock between Central Storage and stores, or adjust quantities already on hand. New product stock is created with the catalog, not here.
           </p>
         </div>
-        <Link to="/ledger" className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-outline-variant/50 px-4 text-sm font-semibold text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary sm:self-auto">
+        <Link to="/backend/ledger" className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-outline-variant/50 px-4 text-sm font-semibold text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary sm:self-auto">
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
           View stock ledger
         </Link>
@@ -319,7 +319,7 @@ export default function InventoryAdjustPage() {
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Inventory actions">
         <button type="button" aria-pressed={workflow === 'stock'} onClick={() => { setWorkflow('stock'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'stock' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
-          Stock movement
+          Adjust stock
         </button>
         <button type="button" aria-pressed={workflow === 'transfer'} onClick={() => { setWorkflow('transfer'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'transfer' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
           Transfer stock

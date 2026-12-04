@@ -1,0 +1,452 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shutabug — Home</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#242422',
+        'success': '#1F5E46',
+        'on-success': '#FFFFFF',
+        'light-primary': '#8F4A00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#B15F0F',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#7F5535',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FEC69E',
+        'light-on-secondary-container': '#795131',
+        'light-tertiary': '#006388',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#007DAB',
+        'light-on-tertiary-container': '#FCFCFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FBF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FBF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EE',
+        'light-surface-container': '#F0EEE9',
+        'light-surface-container-high': '#EAE8E3',
+        'light-surface-container-highest': '#E4E2DD',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#F7DECD',
+        'light-on-surface-variant': '#544338',
+        'light-outline': '#877366',
+        'light-outline-variant': '#DAC2B2',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#FFB781',
+        'dark-primary': '#FFB781',
+        'dark-on-primary': '#4E2600',
+        'dark-primary-container': '#D37B2D',
+        'dark-on-primary-container': '#2E1400',
+        'dark-secondary': '#F2BB94',
+        'dark-on-secondary': '#49280C',
+        'dark-secondary-container': '#643E20',
+        'dark-on-secondary-container': '#DFAA84',
+        'dark-tertiary': '#7FD0FF',
+        'dark-on-tertiary': '#00344A',
+        'dark-tertiary-container': '#289ACE',
+        'dark-on-tertiary-container': '#001D2B',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131411',
+        'dark-on-background': '#E4E2DD',
+        'dark-surface': '#131411',
+        'dark-surface-dim': '#131411',
+        'dark-surface-bright': '#393936',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#2A2A27',
+        'dark-surface-container-highest': '#353532',
+        'dark-on-surface': '#E4E2DD',
+        'dark-surface-variant': '#544338',
+        'dark-on-surface-variant': '#DAC2B2',
+        'dark-outline': '#A28D7E',
+        'dark-outline-variant': '#544338',
+        'dark-inverse-surface': '#E4E2DD',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#924C00',
+      },
+      borderRadius: {
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Serif"', 'sans-serif'],
+        'headline': ['"Instrument Serif"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col max-w-md mx-auto bg-light-surface border-x border-light-outline-variant" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Shared Top Bar (No Bag Icon — Showcase Only) -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Open menu" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+        </button>
+        <a href="../home/Home.html" class="font-headline text-headline-md text-light-on-surface tracking-tight" data-design-text-token="headline-md">Shutabug</a>
+      </div>
+      <div class="flex items-center gap-gutter-sm">
+        <a href="../category-filter/CategoryFilter.html" aria-label="Search store catalog" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">search</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col gap-section px-page-margin py-gutter-lg">
+
+      <!-- Interactive Hero Banner Carousel -->
+      <section aria-label="Featured Eritrean store highlights" class="relative rounded overflow-hidden border border-light-outline-variant bg-light-surface-container-low">
+        <div id="mobile-carousel" class="relative aspect-[3/4] w-full">
+          <!-- Slide 1 -->
+          <div class="carousel-slide absolute inset-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBV1NJxxHkgn5aCG9gBA9PN5yyMcvkmje16NJn5ikNjVkbIsnw4RHut-4SbG1k3HId4z2bb5P8hCXHseTnOEQF57qy7xta7K0JvEwfJZmnENVMVMRYgEZcHw9XRpGnuQVpRYiUIVzpX0TInNgZ_axcpOxcW3IvykXRqinhU_eB1fiBoYBi0laAdKaiZ-kuFgGEKYun16PfaM55YZAh7PttDYhh7ZVT0ZCmNhZu72UuCsXpZ62D5_IFb5u-SyQ" alt="Traditional Eritrean coffee ceremony table with clay jebena pot and finjal cups" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-light-inverse-surface via-light-inverse-surface/40 to-transparent"></div>
+            <div class="absolute inset-x-0 bottom-0 p-gutter-xl pb-12 flex flex-col gap-gutter-sm">
+              <span class="inline-flex self-start px-2.5 py-1 rounded-sm bg-light-surface-variant text-light-on-surface-variant font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">Asmara &amp; Highland Craft</span>
+              <h1 class="font-display text-display-lg-mobile text-light-inverse-on-surface text-balance" data-design-text-token="display-lg-mobile">
+                Handcrafted Eritrean buna &amp; artisan goods.
+              </h1>
+              <p class="font-body text-body-md text-light-inverse-on-surface text-pretty" data-design-text-token="body-md">
+                See what is in stock at our local partner shops before you visit.
+              </p>
+              <div class="pt-gutter-xs">
+                <a href="../category-filter/CategoryFilter.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                  <span class="font-label text-label-lg" data-design-text-token="label-lg">Browse store stock</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Slide 2 -->
+          <div class="carousel-slide hidden absolute inset-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCi4ugAh4jOlzOlBrQw4QKwKxI-havCTQvIdE8Zca2ItvtHBs8BxarCdr6QlJNj78horDHZRgp7GpqgqYRruhvVfnDml8I7vVlE9wCjA7xB9ckTuTcqj5ulYZxWxFmYOH-MmSAYb0itXdXui5wUYEYEvNhwFENHDcRJzsR0SiksZpPU0eYryb9Hb3A3p4HefiK0hzuA_8YcM2cTPzWnYerpLRG-FbbVkR1aQmbmhEl1BC94T9AimjGSdiJT" alt="Handwoven Eritrean cotton netela shawl with tibeb border" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-light-inverse-surface via-light-inverse-surface/40 to-transparent"></div>
+            <div class="absolute inset-x-0 bottom-0 p-gutter-xl pb-12 flex flex-col gap-gutter-sm">
+              <span class="inline-flex self-start px-2.5 py-1 rounded-sm bg-light-surface-variant text-light-on-surface-variant font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">Textiles · In Store</span>
+              <h2 class="font-display text-display-lg-mobile text-light-inverse-on-surface text-balance" data-design-text-token="display-lg-mobile">
+                Handwoven netela &amp; tibeb cottons.
+              </h2>
+              <p class="font-body text-body-md text-light-inverse-on-surface text-pretty" data-design-text-token="body-md">
+                Available in-store at Asmara Market &amp; Portland Workshop.
+              </p>
+              <div class="pt-gutter-xs">
+                <a href="../category-filter/CategoryFilter.html" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                  <span class="font-label text-label-lg" data-design-text-token="label-lg">View textiles</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Slide 3 -->
+          <div class="carousel-slide hidden absolute inset-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBcaDOR70krAxIG0m7VoOMwE9_nTA4hbYB6utaF5Puc5Y_vjmaqM5aHLSLmRBisIl8PlPkD2fVfD_8PBefaD-fRzI6YTxLt4ZBpyjAi6HMXzsWPxcgDmP5uQih_OH5NQqgGOWxxjiBY4LzDD3qIhPs7PTjj_VH7HPrepCgnJMOS6pLcYqGShQS8naWLO_HTkvwlPFor_EHGJFM93CwOQenRyHHbDCEhvfFwaABSErkHwQpILzc3xQkB6t-X" alt="Handwoven Eritrean mesob reed basket" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-light-inverse-surface via-light-inverse-surface/40 to-transparent"></div>
+            <div class="absolute inset-x-0 bottom-0 p-gutter-xl pb-12 flex flex-col gap-gutter-sm">
+              <span class="inline-flex self-start px-2.5 py-1 rounded-sm bg-light-surface-variant text-light-on-surface-variant font-mono text-mono-sm uppercase" data-design-text-token="mono-sm">Woven &amp; Pantry</span>
+              <h2 class="font-display text-display-lg-mobile text-light-inverse-on-surface text-balance" data-design-text-token="display-lg-mobile">
+                Woven mesob &amp; fresh berbere tins.
+              </h2>
+              <p class="font-body text-body-md text-light-inverse-on-surface text-pretty" data-design-text-token="body-md">
+                Check store shelves and pickup hours across our locations.
+              </p>
+              <div class="pt-gutter-xs">
+                <a href="../category-filter/CategoryFilter.html" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                  <span class="font-label text-label-lg" data-design-text-token="label-lg">Explore pantry</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Carousel Controls -->
+          <div class="absolute bottom-gutter-md inset-x-gutter-lg z-20 flex items-center justify-between">
+            <div class="flex items-center gap-1.5" role="tablist" aria-label="Banner slides">
+              <button type="button" data-slide="0" aria-label="Slide 1" class="carousel-dot w-5 h-1.5 rounded-full bg-light-primary"></button>
+              <button type="button" data-slide="1" aria-label="Slide 2" class="carousel-dot w-2 h-1.5 rounded-full bg-light-surface/60"></button>
+              <button type="button" data-slide="2" aria-label="Slide 3" class="carousel-dot w-2 h-1.5 rounded-full bg-light-surface/60"></button>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <button id="prev-slide" type="button" aria-label="Previous slide" class="w-8 h-8 rounded-full bg-light-surface/90 text-light-on-surface flex items-center justify-center border border-light-outline-variant">
+                <span class="material-symbols-outlined text-body-lg" aria-hidden="true">chevron_left</span>
+              </button>
+              <button id="next-slide" type="button" aria-label="Next slide" class="w-8 h-8 rounded-full bg-light-surface/90 text-light-on-surface flex items-center justify-center border border-light-outline-variant">
+                <span class="material-symbols-outlined text-body-lg" aria-hidden="true">chevron_right</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- In Stores Now Horizontal Strip -->
+      <section aria-labelledby="in-stores-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-md">
+          <h2 id="in-stores-heading" class="font-headline text-headline-lg-mobile text-light-on-surface" data-design-text-token="headline-lg-mobile">In Stores Now</h2>
+          <a href="../category-filter/CategoryFilter.html" class="font-label text-label-md text-light-primary hover:underline" data-design-text-token="label-md">View all</a>
+        </div>
+
+        <div class="flex gap-gutter-md overflow-x-auto pb-gutter-xs">
+          <!-- Product 1 -->
+          <a href="../product-detail/ProductDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="w-44 shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden flex flex-col hover:border-light-outline transition-colors duration-state-change ease-state-change">
+            <div class="aspect-square bg-light-surface-container-low border-b border-light-outline-variant overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAqTXHu7AEJwu6knXgO7D1fUbREomzBT2N1NHoELdWPJdlg1KhdYiNjXXtxABDLfZm9PbD2KCZXdkKa5LCbWU3rDt2zq69Mxa_4_H0efgBuGUV4e73KTuHYNIZm3OoFZShFr6MB9J4DLmKZfGPTV-H4wQ4BFUM03VCKipy_ZMiVOEamlUJvYuBBdEevjWZFf0gLks1qPmVsxf3T3KAsaSdw2TaZss9AZXq-R6SLrJO3TpYgdL0jM4dRww" alt="Clay Jebena and Finjal Set" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-1 flex-1 justify-between">
+              <header class="flex flex-col gap-0.5">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant uppercase" data-design-text-token="mono-sm">Buna · 2 Stores</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Clay Jebena Set</h3>
+              </header>
+              <div class="pt-1 flex items-center justify-between">
+                <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">$78.00</span>
+              </div>
+            </div>
+          </a>
+
+          <!-- Product 2 -->
+          <a href="../product-detail/ProductDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="w-44 shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden flex flex-col hover:border-light-outline transition-colors duration-state-change ease-state-change">
+            <div class="aspect-square bg-light-surface-container-low border-b border-light-outline-variant overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBcaDOR70krAxIG0m7VoOMwE9_nTA4hbYB6utaF5Puc5Y_vjmaqM5aHLSLmRBisIl8PlPkD2fVfD_8PBefaD-fRzI6YTxLt4ZBpyjAi6HMXzsWPxcgDmP5uQih_OH5NQqgGOWxxjiBY4LzDD3qIhPs7PTjj_VH7HPrepCgnJMOS6pLcYqGShQS8naWLO_HTkvwlPFor_EHGJFM93CwOQenRyHHbDCEhvfFwaABSErkHwQpILzc3xQkB6t-X" alt="Handwoven Mesob Basket" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-1 flex-1 justify-between">
+              <header class="flex flex-col gap-0.5">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant uppercase" data-design-text-token="mono-sm">Woven · 3 Stores</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Mesob Basket</h3>
+              </header>
+              <div class="pt-1 flex items-center justify-between">
+                <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">$115.00</span>
+              </div>
+            </div>
+          </a>
+
+          <!-- Product 3 -->
+          <a href="../product-detail/ProductDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="w-44 shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden flex flex-col hover:border-light-outline transition-colors duration-state-change ease-state-change">
+            <div class="aspect-square bg-light-surface-container-low border-b border-light-outline-variant overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCi4ugAh4jOlzOlBrQw4QKwKxI-havCTQvIdE8Zca2ItvtHBs8BxarCdr6QlJNj78horDHZRgp7GpqgqYRruhvVfnDml8I7vVlE9wCjA7xB9ckTuTcqj5ulYZxWxFmYOH-MmSAYb0itXdXui5wUYEYEvNhwFENHDcRJzsR0SiksZpPU0eYryb9Hb3A3p4HefiK0hzuA_8YcM2cTPzWnYerpLRG-FbbVkR1aQmbmhEl1BC94T9AimjGSdiJT" alt="Tibeb Netela Shawl" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-1 flex-1 justify-between">
+              <header class="flex flex-col gap-0.5">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant uppercase" data-design-text-token="mono-sm">Textile · 2 Stores</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Tibeb Netela</h3>
+              </header>
+              <div class="pt-1 flex items-center justify-between">
+                <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">$94.00</span>
+              </div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Shop by Category Grid -->
+      <section aria-labelledby="categories-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-baseline justify-between gap-gutter-md">
+          <h2 id="categories-heading" class="font-headline text-headline-lg-mobile text-light-on-surface" data-design-text-token="headline-lg-mobile">Browse by Category</h2>
+        </div>
+        <div class="grid grid-cols-2 gap-gutter-md items-stretch">
+          <a href="../category-filter/CategoryFilter.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-md flex flex-col justify-between gap-gutter-sm hover:border-light-primary transition-colors duration-state-change ease-state-change">
+            <header class="flex flex-col gap-0.5">
+              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Buna &amp; Jebena</h3>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">10 items</p>
+            </header>
+            <div class="flex items-center justify-between pt-gutter-sm">
+              <span class="font-label text-label-md text-light-primary" data-design-text-token="label-md">Explore</span>
+              <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+
+          <a href="../category-filter/CategoryFilter.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-md flex flex-col justify-between gap-gutter-sm hover:border-light-primary transition-colors duration-state-change ease-state-change">
+            <header class="flex flex-col gap-0.5">
+              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Mesob &amp; Woven</h3>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">8 items</p>
+            </header>
+            <div class="flex items-center justify-between pt-gutter-sm">
+              <span class="font-label text-label-md text-light-primary" data-design-text-token="label-md">Explore</span>
+              <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+
+          <a href="../category-filter/CategoryFilter.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-md flex flex-col justify-between gap-gutter-sm hover:border-light-primary transition-colors duration-state-change ease-state-change">
+            <header class="flex flex-col gap-0.5">
+              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Netela &amp; Textiles</h3>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">12 items</p>
+            </header>
+            <div class="flex items-center justify-between pt-gutter-sm">
+              <span class="font-label text-label-md text-light-primary" data-design-text-token="label-md">Explore</span>
+              <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+
+          <a href="../category-filter/CategoryFilter.html" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="h-full bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-md flex flex-col justify-between gap-gutter-sm hover:border-light-primary transition-colors duration-state-change ease-state-change">
+            <header class="flex flex-col gap-0.5">
+              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Spices &amp; Pantry</h3>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">6 items</p>
+            </header>
+            <div class="flex items-center justify-between pt-gutter-sm">
+              <span class="font-label text-label-md text-light-primary" data-design-text-token="label-md">Explore</span>
+              <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Showcase Store Notice -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden flex flex-col">
+        <header class="px-gutter-lg py-gutter-md border-b border-light-outline-variant bg-light-surface-container-low flex items-center justify-between">
+          <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">In-Store Showcase</h3>
+          <span class="font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">LIVE INVENTORY</span>
+        </header>
+        <div class="p-gutter-lg flex items-center justify-between gap-gutter-md">
+          <p class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">Browse what each partner store carries, then visit in person to purchase.</p>
+          <a href="../policy-support/PolicySupport.html" class="shrink-0 font-label text-label-md text-light-primary hover:underline" data-design-text-token="label-md">Stores</a>
+        </div>
+      </article>
+
+    </main>
+
+    <!-- Shared Bottom Bar (About Us & Contact Us) -->
+    <footer class="bg-light-inverse-surface text-light-inverse-on-surface border-t border-light-outline-variant px-page-margin pt-gutter-xl pb-24 flex flex-col gap-gutter-xl">
+      <div class="grid grid-cols-1 gap-gutter-xl">
+        <section aria-labelledby="footer-about">
+          <h2 id="footer-about" class="font-title text-title-md text-light-inverse-on-surface mb-gutter-xs" data-design-text-token="title-md">About Us</h2>
+          <p class="font-body text-body-sm text-light-inverse-on-surface/80 text-pretty" data-design-text-token="body-sm">
+            Shutabug showcases authentic Eritrean clay jebena sets, handwoven cotton netela textiles, mesob baskets, and small-batch berbere across local partner stores.
+          </p>
+        </section>
+
+        <section aria-labelledby="footer-contact" class="border-t border-light-outline/30 pt-gutter-lg">
+          <h2 id="footer-contact" class="font-title text-title-md text-light-inverse-on-surface mb-gutter-xs" data-design-text-token="title-md">Contact Us</h2>
+          <div class="flex flex-col gap-1 font-body text-body-sm text-light-inverse-on-surface/80">
+            <a href="mailto:support@shutabug.com" class="hover:underline" data-design-text-token="body-sm">support@shutabug.com</a>
+            <span data-design-text-token="body-sm">Mon–Fri, 9am–6pm PST · +1 (503) 555-0194</span>
+            <span data-design-text-token="body-sm">418 NW 11th Ave, Portland, OR 97209</span>
+          </div>
+        </section>
+      </div>
+
+      <div class="border-t border-light-outline/30 pt-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-lg">
+          <a href="../category-filter/CategoryFilter.html" class="font-label text-label-sm text-light-inverse-on-surface hover:underline" data-design-text-token="label-sm">Catalog</a>
+          <a href="../policy-support/PolicySupport.html" class="font-label text-label-sm text-light-inverse-on-surface hover:underline" data-design-text-token="label-sm">Policies &amp; Support</a>
+          <a href="../not-found/Custom404.html" class="font-label text-label-sm text-light-inverse-on-surface hover:underline" data-design-text-token="label-sm">404</a>
+        </div>
+        <span class="font-mono text-mono-sm text-light-inverse-on-surface/70" data-design-text-token="mono-sm">© 2026 Shutabug</span>
+      </div>
+    </footer>
+
+    <!-- Mobile Sticky Bottom Navigation (3-Tab Showcase) -->
+    <nav aria-label="Primary" class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface border-t border-light-outline-variant px-gutter-sm py-gutter-sm grid grid-cols-3 gap-1">
+      <a href="../home/Home.html" class="flex flex-col items-center justify-center py-1 rounded text-light-primary">
+        <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+      </a>
+      <a href="../category-filter/CategoryFilter.html" class="flex flex-col items-center justify-center py-1 rounded text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">grid_view</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Catalog</span>
+      </a>
+      <a href="../policy-support/PolicySupport.html" class="flex flex-col items-center justify-center py-1 rounded text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">help_outline</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Support</span>
+      </a>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      const slides = document.querySelectorAll('.carousel-slide');
+      const dots = document.querySelectorAll('.carousel-dot');
+      const prevBtn = document.getElementById('prev-slide');
+      const nextBtn = document.getElementById('next-slide');
+      let current = 0;
+
+      function showSlide(idx) {
+        current = (idx + slides.length) % slides.length;
+        slides.forEach((s, i) => s.classList.toggle('hidden', i !== current));
+        dots.forEach((d, i) => {
+          d.className = i === current
+            ? 'carousel-dot w-5 h-1.5 rounded-full bg-light-primary'
+            : 'carousel-dot w-2 h-1.5 rounded-full bg-light-surface/60';
+        });
+      }
+
+      if (prevBtn) prevBtn.addEventListener('click', () => showSlide(current - 1));
+      if (nextBtn) nextBtn.addEventListener('click', () => showSlide(current + 1));
+      dots.forEach((d) => {
+        d.addEventListener('click', () => showSlide(Number(d.getAttribute('data-slide'))));
+      });
+    })();
+  </script>
+
+
+</body></html>

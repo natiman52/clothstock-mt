@@ -1,15 +1,31 @@
 /**
- * ProductDetailPage – /catalog/:productId
+ * ProductDetailPage – /backend/catalog/:productId
  *
  * Tabs:
  *   Overview   – product metadata, category, style code, active/inactive
  *   Variants   – all SKUs / barcodes with price, cost, size, color, stock
  *   Ledger     – ledger entries filtered to this product's variants
  */
-import { useState, useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useState, useMemo, useEffect } from 'react';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
+import { formatApiError } from '../utils/apiError';
+import VariantRowsEditor, {
+  emptyVariantRow,
+  filledVariantRows,
+  optionKey,
+  toVariantPayload,
+  validateVariantRows,
+} from '../components/catalog/VariantRowsEditor';
+import VariantIdentity from '../components/catalog/VariantIdentity';
+import ScanToAdd from '../components/catalog/ScanToAdd';
+import ProductImagesEditor from '../components/catalog/ProductImagesEditor';
+import formatMoney from '../utils/formatMoney';
+
+function money(value) {
+  return formatMoney(value);
+}
 
 const TABS = ['Overview', 'Variants', 'Ledger'];
 
@@ -29,9 +45,11 @@ function LedgerEntryRow({ entry }) {
       <div className="flex items-center gap-3">
         <span className={`material-symbols-outlined ${meta.color} text-[20px] shrink-0`}>{meta.icon}</span>
         <div className="flex flex-col min-w-0">
-          <span className="font-body-md font-semibold text-on-surface truncate">
-            {entry.variant_sku || entry.variant || '—'}
-          </span>
+          <VariantIdentity
+            name={entry.product_name}
+            sku={entry.variant_sku || entry.variant || '—'}
+            compact
+          />
           <span className="font-label-sm text-[10px] text-outline font-mono truncate">
             {entry.store_name || 'Central Storage'} • {entry.sync_source || '—'} •{' '}
             {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '—'}
@@ -41,8 +59,8 @@ function LedgerEntryRow({ entry }) {
       <div className="flex items-center gap-4 text-right shrink-0">
         {(entry.unit_price != null) && (
           <div className="flex flex-col text-right">
-            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">@ ${Number(entry.unit_price).toFixed(2)}</span>
-            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">Cost ${Number(entry.unit_cost ?? 0).toFixed(2)}</span>
+            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">@ {formatMoney(entry.unit_price)}</span>
+            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">Cost {formatMoney(entry.unit_cost ?? 0)}</span>
           </div>
         )}
         <div className="flex flex-col text-right">
@@ -64,9 +82,17 @@ function LedgerEntryRow({ entry }) {
 export default function ProductDetailPage() {
   const { productId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState('Overview');
+  const [activeTab, setActiveTab] = useState(() => (searchParams.get('addSku') ? 'Variants' : 'Overview'));
   const [statusBusy, setStatusBusy] = useState(false);
+  const [showAddSku, setShowAddSku] = useState(() => Boolean(searchParams.get('addSku')));
+  const [newSkuRows, setNewSkuRows] = useState([emptyVariantRow()]);
+  const [skuError, setSkuError] = useState('');
+  const [skuBusy, setSkuBusy] = useState(false);
+  const [productForm, setProductForm] = useState({ name: '', style_code: '', category: '', description: '', is_active: true });
+  const [productSaveError, setProductSaveError] = useState('');
+  const [productSaveBusy, setProductSaveBusy] = useState(false);
 
   // Variants tab filters
   const [variantSearch, setVariantSearch] = useState('');
@@ -81,6 +107,22 @@ export default function ProductDetailPage() {
     queryFn: () => apiClient.get(`/api/products/${productId}/`),
     enabled: !!productId,
   });
+  const { data: categoriesData } = useQuery({
+    queryKey: ['categories'],
+    queryFn: () => apiClient.get('/api/categories/'),
+  });
+  const categories = categoriesData?.results || (Array.isArray(categoriesData) ? categoriesData : []);
+
+  useEffect(() => {
+    if (!product) return;
+    setProductForm({
+      name: product.name || '',
+      style_code: product.style_code || '',
+      category: product.category?.id || product.category || '',
+      description: product.description || '',
+      is_active: product.is_active !== false,
+    });
+  }, [product]);
 
   const { data: variantsData, isLoading: loadingVariants } = useQuery({
     queryKey: ['product-variants', productId],
@@ -148,7 +190,7 @@ export default function ProductDetailPage() {
         <div className="text-center space-y-3">
           <span className="material-symbols-outlined text-[48px] text-error block">error</span>
           <p className="font-body-md text-on-surface-variant">Product not found.</p>
-          <button onClick={() => navigate('/catalog')} className="text-primary underline font-label-sm">← Back to Catalog</button>
+          <button onClick={() => navigate('/backend/catalog')} className="text-primary underline font-label-sm">← Back to Catalog</button>
         </div>
       </main>
     );
@@ -158,7 +200,7 @@ export default function ProductDetailPage() {
     <main className="flex-1 p-3 sm:p-space-lg max-w-5xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
-        <Link to="/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
+        <Link to="/backend/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
           <span className="material-symbols-outlined text-[14px]">inventory_2</span>Catalog
         </Link>
         <span className="material-symbols-outlined text-[14px]">chevron_right</span>
@@ -239,28 +281,64 @@ export default function ProductDetailPage() {
 
       {/* ── Overview Tab ─────────────────────────────────────────── */}
       {activeTab === 'Overview' && (
-        <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 divide-y divide-outline-variant/20">
-          {loadingProduct ? (
-            <div className="p-space-lg animate-pulse space-y-3">
-              {[1,2,3,4].map(i => <div key={i} className="h-4 bg-surface-container rounded w-3/4" />)}
-            </div>
-          ) : (
-            [
-              { label: 'Product Name',   value: product?.name },
-              { label: 'Style Code',     value: <span className="font-mono">{product?.style_code}</span> },
-              { label: 'Category',       value: categoryName },
-              { label: 'Status',         value: product?.is_active ? '✓ Active' : '✗ Inactive' },
-              { label: 'Description',    value: product?.description || '—' },
-              { label: 'Created',        value: product?.created_at ? new Date(product.created_at).toLocaleString() : '—' },
-              { label: 'Last Updated',   value: product?.updated_at ? new Date(product.updated_at).toLocaleString() : '—' },
-              { label: 'Variant Count',  value: `${product?.variants?.length ?? 0} SKUs` },
-            ].map(({ label, value }) => (
-              <div key={label} className="flex items-start justify-between px-space-md py-3 gap-4">
-                <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold w-36 shrink-0">{label}</span>
-                <span className="font-body-md text-body-md text-on-surface text-right">{value}</span>
-              </div>
-            ))
-          )}
+        <div className="space-y-space-md">
+        {!loadingProduct && (
+          <ProductImagesEditor productId={productId} images={product?.images || []} />
+        )}
+        <form
+          className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md space-y-3"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setProductSaveBusy(true);
+            setProductSaveError('');
+            try {
+              await apiClient.patch(`/api/products/${productId}/`, {
+                name: productForm.name.trim(),
+                style_code: productForm.style_code.trim().toUpperCase(),
+                category: productForm.category || null,
+                description: productForm.description,
+                is_active: productForm.is_active,
+              });
+              await queryClient.invalidateQueries({ queryKey: ['product', productId] });
+              await queryClient.invalidateQueries({ queryKey: ['products'] });
+            } catch (err) {
+              setProductSaveError(formatApiError(err, 'Could not save this product.'));
+            } finally {
+              setProductSaveBusy(false);
+            }
+          }}
+        >
+          {productSaveError && <p className="rounded-lg bg-error-container p-2 text-sm text-on-error-container">{productSaveError}</p>}
+          <label className="block text-sm font-semibold">Name
+            <input className="mt-1 w-full h-10 px-3 rounded-lg bg-surface-container-low" value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} />
+          </label>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block text-sm font-semibold">Style code
+              <input className="mt-1 w-full h-10 px-3 rounded-lg bg-surface-container-low font-mono" value={productForm.style_code} onChange={(e) => setProductForm({ ...productForm, style_code: e.target.value.toUpperCase() })} />
+            </label>
+            <label className="block text-sm font-semibold">Category
+              <select className="mt-1 w-full h-10 px-3 rounded-lg bg-surface-container-low" value={productForm.category || ''} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}>
+                <option value="">Uncategorized</option>
+                {categories.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="block text-sm font-semibold">Description
+            <textarea className="mt-1 w-full p-3 rounded-lg bg-surface-container-low" rows={3} value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} />
+          </label>
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={productForm.is_active} onChange={(e) => setProductForm({ ...productForm, is_active: e.target.checked })} />
+            Active in catalog
+          </label>
+          <div className="grid sm:grid-cols-3 gap-2 text-sm">
+            <div className="rounded-lg bg-surface-container-low p-3"><span className="text-on-surface-variant text-[11px] uppercase">Stock</span><p className="font-mono font-semibold">{Number(product?.total_stock ?? 0)}</p></div>
+            <div className="rounded-lg bg-surface-container-low p-3"><span className="text-on-surface-variant text-[11px] uppercase">Retail value</span><p className="font-mono font-semibold">{money(product?.inventory_value_retail)}</p></div>
+            <div className="rounded-lg bg-surface-container-low p-3"><span className="text-on-surface-variant text-[11px] uppercase">Cost value</span><p className="font-mono font-semibold">{money(product?.inventory_value_cost)}</p></div>
+          </div>
+          <button type="submit" disabled={productSaveBusy || loadingProduct} className="h-10 px-4 rounded-lg bg-primary text-on-primary font-semibold disabled:opacity-50">
+            {productSaveBusy ? 'Saving…' : 'Save product'}
+          </button>
+        </form>
         </div>
       )}
 
@@ -296,22 +374,84 @@ export default function ProductDetailPage() {
               <span className="font-label-sm text-[10px] font-mono text-on-surface-variant">
                 {loadingVariants ? 'Loading…' : `${filteredVariants.length} / ${variants.length}`}
               </span>
-              <Link
-                to={`/variants/new?product=${productId}`}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddSku((open) => !open);
+                  setSkuError('');
+                  setNewSkuRows([emptyVariantRow()]);
+                }}
                 className="h-8 px-2.5 bg-primary hover:bg-primary-container text-on-primary font-label-sm text-[11px] font-semibold rounded-lg shadow-sm flex items-center gap-1 transition-all cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[15px]">add</span>
-                <span>Add SKU</span>
-              </Link>
+                <span>{showAddSku ? 'Cancel' : 'Add SKU'}</span>
+              </button>
             </div>
           </div>
+
+          {showAddSku && (
+            <div className="p-space-md border-b border-outline-variant/20 space-y-3 bg-surface-container-low/40">
+              <p className="font-body-sm text-[12px] text-on-surface-variant">
+                New SKUs land in Central Storage. Quantity must be 1 or more. Size and color cannot match an existing variant.
+              </p>
+              {skuError && (
+                <div className="rounded-lg bg-error-container text-on-error-container p-2 text-sm">{skuError}</div>
+              )}
+              <ScanToAdd
+                rows={newSkuRows}
+                onChange={setNewSkuRows}
+                existingKeys={variantsRaw.map((variant) => optionKey(variant.size, variant.color))}
+                fillFocusedBarcode
+              />
+              <VariantRowsEditor
+                rows={newSkuRows}
+                onChange={setNewSkuRows}
+                existingKeys={variantsRaw.map((variant) => optionKey(variant.size, variant.color))}
+              />
+              <button
+                type="button"
+                disabled={skuBusy}
+                onClick={async () => {
+                  const existingKeys = variantsRaw.map((variant) => optionKey(variant.size, variant.color));
+                  const error = validateVariantRows(newSkuRows, existingKeys);
+                  if (error) {
+                    setSkuError(error);
+                    return;
+                  }
+                  setSkuBusy(true);
+                  setSkuError('');
+                  try {
+                    for (const row of filledVariantRows(newSkuRows)) {
+                      await apiClient.post('/api/variants/', {
+                        product: productId,
+                        ...toVariantPayload(row),
+                      });
+                    }
+                    setShowAddSku(false);
+                    setNewSkuRows([emptyVariantRow()]);
+                    await queryClient.invalidateQueries({ queryKey: ['product', productId] });
+                    await queryClient.invalidateQueries({ queryKey: ['product-variants', productId] });
+                    await queryClient.invalidateQueries({ queryKey: ['variants'] });
+                    await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+                  } catch (err) {
+                    setSkuError(formatApiError(err, 'Could not add that size and color.'));
+                  } finally {
+                    setSkuBusy(false);
+                  }
+                }}
+                className="h-10 px-4 bg-primary text-on-primary rounded-lg font-semibold text-sm disabled:opacity-60 cursor-pointer"
+              >
+                {skuBusy ? 'Saving…' : 'Save SKUs to Central Storage'}
+              </button>
+            </div>
+          )}
 
           {/* Desktop table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead className="bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider border-b border-outline-variant/20">
                 <tr>
-                  {['SKU / Barcode', 'Size', 'Color', 'Price', 'Cost', 'Status', 'Actions'].map((h) => (
+                  {['SKU / Barcode', 'Size', 'Color', 'Price (ERN)', 'Cost (ERN)', 'Stock', 'Status', 'Actions'].map((h) => (
                     <th key={h} className="py-3 px-space-md font-semibold whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -321,17 +461,20 @@ export default function ProductDetailPage() {
                   <tr key={v.id} className="hover:bg-surface-container-low/50 transition-colors">
                     <td className="py-3 px-space-md">
                       <div className="flex flex-col">
-                        <span className="font-mono font-semibold text-[13px]">{v.sku}</span>
+                        <VariantIdentity name={product?.name || v.product_name} sku={v.sku} compact />
                         <span className="font-mono text-[10px] text-outline">{v.barcode || '—'}</span>
                       </div>
                     </td>
                     <td className="py-3 px-space-md font-mono">{v.size || '—'}</td>
                     <td className="py-3 px-space-md">{v.color || '—'}</td>
                     <td className="py-3 px-space-md font-mono font-semibold text-[#047857]">
-                      {v.price != null ? `$${Number(v.price).toFixed(2)}` : '—'}
+                      {v.price != null ? formatMoney(v.price) : '—'}
                     </td>
                     <td className="py-3 px-space-md font-mono text-on-surface-variant">
-                      {v.cost != null ? `$${Number(v.cost).toFixed(2)}` : '—'}
+                      {v.cost != null ? formatMoney(v.cost) : '—'}
+                    </td>
+                    <td className="py-3 px-space-md font-mono font-semibold">
+                      {Number(v.quantity_on_hand ?? 0)}
                     </td>
                     <td className="py-3 px-space-md">
                       <span className={`font-label-sm text-[9px] px-1.5 py-0.5 rounded font-mono font-bold ${v.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'}`}>
@@ -339,15 +482,15 @@ export default function ProductDetailPage() {
                       </span>
                     </td>
                     <td className="py-3 px-space-md">
-                      <Link to={`/variants/${v.id}`} className="text-primary hover:underline font-label-sm text-label-sm flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[14px]">open_in_new</span>View
+                      <Link to={`/backend/variants/${v.id}`} className="text-primary hover:underline font-label-sm text-label-sm flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[14px]">edit</span>Edit
                       </Link>
                     </td>
                   </tr>
                 ))}
                 {!loadingVariants && filteredVariants.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-16 text-center text-on-surface-variant font-body-md">
+                    <td colSpan={8} className="py-16 text-center text-on-surface-variant font-body-md">
                       <span className="material-symbols-outlined text-[36px] block mb-2 opacity-40">inventory</span>
                       {variantSearch || variantStatusFilter !== 'all' ? (
                         <div className="space-y-1">
@@ -367,13 +510,13 @@ export default function ProductDetailPage() {
             {filteredVariants.map((v) => (
               <div key={v.id} className="p-space-md flex items-center justify-between gap-3">
                 <div className="flex flex-col min-w-0">
-                  <span className="font-mono font-semibold text-on-surface text-[13px]">{v.sku}</span>
+                  <VariantIdentity name={product?.name || v.product_name} sku={v.sku} detail={`${v.size} · ${v.color}`} compact />
                   <span className="font-mono text-[10px] text-outline">{v.barcode || '—'}</span>
-                  <span className="text-[11px] text-on-surface-variant mt-0.5">{v.size} · {v.color}</span>
                 </div>
                 <div className="flex flex-col items-end gap-1 shrink-0">
-                  <span className="font-mono font-bold text-[#047857]">${Number(v.price ?? 0).toFixed(2)}</span>
-                  <Link to={`/variants/${v.id}`} className="text-primary font-label-sm flex items-center gap-0.5">
+                  <span className="font-mono font-bold">{Number(v.quantity_on_hand ?? 0)} pcs</span>
+                  <span className="font-mono font-bold text-[#047857]">{formatMoney(v.price ?? 0)}</span>
+                  <Link to={`/backend/variants/${v.id}`} className="text-primary font-label-sm flex items-center gap-0.5">
                     <span className="material-symbols-outlined text-[14px]">open_in_new</span>View
                   </Link>
                 </div>

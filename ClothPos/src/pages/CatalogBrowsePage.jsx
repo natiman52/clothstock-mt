@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri, pos } from '../api/pos';
+import { truncateLabel } from '../utils/truncateLabel.js';
+import formatMoney from '../utils/formatMoney.js';
 
 const PAGE_SIZE = 50;
 
@@ -123,10 +125,10 @@ export default function CatalogBrowsePage({ kind }) {
                   </>}
                   {kind === 'variants' && <>
                     <td className="px-4 py-3 font-mono font-semibold">{row.sku}</td>
-                    <td className="px-4 py-3">{row.productName}</td>
+                    <td className="px-4 py-3" title={row.productName}>{truncateLabel(row.productName)}</td>
                     <td className="px-4 py-3">{row.size || '—'} / {row.color || '—'}</td>
                     <td className="px-4 py-3 font-mono text-[11px]">{row.isActive === false ? 'INACTIVE' : 'ACTIVE'}</td>
-                    <td className="px-4 py-3 text-right">{row.price}</td>
+                    <td className="px-4 py-3 text-right">{formatMoney(row.price)}</td>
                     <td className="px-4 py-3 text-right font-mono">{row.quantityOnHand}</td>
                   </>}
                   {kind === 'categories' && <>

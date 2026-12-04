@@ -10,6 +10,7 @@ import {
   Legend,
 } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
+import formatMoney, { formatMoneyCompact } from '../../utils/formatMoney';
 
 ChartJS.register(
   CategoryScale,
@@ -72,7 +73,7 @@ export default function TopProductsChart({ topProducts = [] }) {
               const prod = topProducts[idx];
               const rev = context.parsed.x;
               const u = prod ? prod.units_sold : 0;
-              return `Revenue: $${rev.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} | Sold: ${u} pcs`;
+              return `Revenue: ${formatMoney(rev)} | Sold: ${u} pcs`;
             },
           },
         },
@@ -86,7 +87,7 @@ export default function TopProductsChart({ topProducts = [] }) {
           ticks: {
             font: { family: 'monospace', size: 10 },
             color: '#64748b',
-            callback: (val) => `$${val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val}`,
+            callback: (val) => formatMoneyCompact(val),
           },
         },
         y: {
@@ -137,7 +138,7 @@ export default function TopProductsChart({ topProducts = [] }) {
       {/* Footer */}
       <div className="pt-space-sm border-t border-outline-variant/20 flex items-center justify-between text-on-surface-variant font-label-sm text-[11px]">
         <span>Aggregated from immutable ledger sales</span>
-        <Link to="/catalog" className="text-primary hover:underline font-semibold flex items-center gap-1">
+        <Link to="/backend/catalog" className="text-primary hover:underline font-semibold flex items-center gap-1">
           <span>Catalog</span>
           <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
         </Link>

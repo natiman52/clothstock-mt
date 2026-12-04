@@ -36,6 +36,7 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
       MYSQL_HOST: db
       MYSQL_PORT: "3306"
+      BARCODE_LOOKUP_API_KEY: ${BARCODE_LOOKUP_API_KEY:-}
     ports:
       - "${BACKEND_PORT:-8001}:8001"
     depends_on:

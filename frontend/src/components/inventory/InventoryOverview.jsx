@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import VariantIdentity from '../catalog/VariantIdentity';
 
 function stockState(quantity) {
   if (quantity < 0) return { label: 'Negative balance', style: 'bg-error-container text-on-error-container' };
@@ -82,8 +83,7 @@ export default function InventoryOverview({
                 return (
                   <li key={`attn-${row.id}`} className="flex items-center justify-between gap-2 rounded-lg bg-surface-container-lowest px-3 py-2">
                     <div className="min-w-0">
-                      <p className="truncate font-mono text-sm font-bold">{row.sku}</p>
-                      <p className="truncate text-xs text-on-surface-variant">{row.name} · {row.storeName}</p>
+                      <VariantIdentity name={row.name} sku={row.sku} detail={row.storeName} compact />
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${status.style}`}>{status.label}</span>
@@ -194,10 +194,7 @@ export default function InventoryOverview({
               return (
                 <tr key={row.id} className={`hover:bg-surface-container-low/50 ${row.variantId === selectedRowId ? 'bg-primary/5' : ''}`}>
                   <td className="px-4 py-3">
-                    <div className="font-mono text-sm font-bold text-on-surface">{row.sku}</div>
-                    <div className="text-sm text-on-surface-variant">
-                      {row.name} · {row.size || '—'} / {row.color || '—'}
-                    </div>
+                    <VariantIdentity name={row.name} sku={row.sku} detail={`${row.size || '—'} / ${row.color || '—'}`} compact />
                   </td>
                   <td className="px-4 py-3 text-sm text-on-surface-variant">{row.categoryName || 'Uncategorized'}</td>
                   <td className="px-4 py-3 text-sm text-on-surface-variant">{row.storeName}</td>

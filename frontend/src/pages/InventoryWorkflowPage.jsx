@@ -205,7 +205,7 @@ export default function InventoryWorkflowPage() {
             Select or create each related record in one guided flow.
           </p>
         </div>
-        <Link to="/inventory" className="text-sm font-semibold text-primary hover:underline">Back to inventory</Link>
+        <Link to="/backend/inventory" className="text-sm font-semibold text-primary hover:underline">Back to inventory</Link>
       </header>
 
       {error && <div role="alert" className="rounded-lg bg-error-container p-3 text-sm text-on-error-container">{error}</div>}
@@ -275,8 +275,8 @@ export default function InventoryWorkflowPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <TextField label="Size" placeholder="e.g. M, L, XL" value={variantForm.size} onChange={(size) => setVariantForm({ ...variantForm, size })} required />
                 <TextField label="Color" placeholder="e.g. Black, White, Red" value={variantForm.color} onChange={(color) => setVariantForm({ ...variantForm, color })} required />
-                <TextField label="Price" placeholder="e.g. 89.00" type="number" min="0" step="0.01" value={variantForm.price} onChange={(price) => setVariantForm({ ...variantForm, price })} required />
-                <TextField label="Cost" placeholder="e.g. 32.00" type="number" min="0" step="0.01" value={variantForm.cost} onChange={(cost) => setVariantForm({ ...variantForm, cost })} />
+                <TextField label="Price (ERN)" placeholder="e.g. 89.00" type="number" min="0" step="0.01" value={variantForm.price} onChange={(price) => setVariantForm({ ...variantForm, price })} required />
+                <TextField label="Cost (ERN)" placeholder="e.g. 32.00" type="number" min="0" step="0.01" value={variantForm.cost} onChange={(cost) => setVariantForm({ ...variantForm, cost })} />
               </div>
             )}
             <button type="submit" disabled={!productId || createVariantMutation.isPending || variantsQuery.isLoading} className={primaryButton}>

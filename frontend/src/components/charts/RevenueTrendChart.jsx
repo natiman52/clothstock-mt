@@ -11,6 +11,7 @@ import {
   Filler,
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
+import formatMoney, { formatMoneyCompact } from '../../utils/formatMoney';
 
 ChartJS.register(
   CategoryScale,
@@ -102,7 +103,7 @@ export default function RevenueTrendChart({ timeline = [] }) {
             label: (context) => {
               const val = context.parsed.y;
               if (metric === 'revenue') {
-                return `Revenue: $${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                return `Revenue: ${formatMoney(val)}`;
               }
               return `${context.dataset.label}: ${val} pcs`;
             },
@@ -139,7 +140,7 @@ export default function RevenueTrendChart({ timeline = [] }) {
             color: '#64748b',
             callback: (val) => {
               if (metric === 'revenue') {
-                return `$${val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val}`;
+                return formatMoneyCompact(val);
               }
               return val;
             },

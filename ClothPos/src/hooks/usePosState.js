@@ -8,6 +8,7 @@ export default function usePosState({ setError, setNotice }) {
   const location = useLocation();
   const [settings, setSettings] = useState(null);
   const [catalog, setCatalog] = useState([]);
+  const [discounts, setDiscounts] = useState([]);
   const [cart, setCart] = useState(null);
   const [sales, setSales] = useState([]);
   const [query, setQuery] = useState('');
@@ -29,16 +30,18 @@ export default function usePosState({ setError, setNotice }) {
   }, [setError]);
 
   const refresh = useCallback(async () => {
-    const [nextSettings, nextCart, nextCatalog, nextSales] = await Promise.all([
+    const [nextSettings, nextCart, nextCatalog, nextSales, nextDiscounts] = await Promise.all([
       pos('get_settings'),
       pos('get_cart'),
       pos('search_catalog', { query: '' }),
       pos('list_sales'),
+      pos('list_discounts'),
     ]);
     setSettings(nextSettings);
     setCart(nextCart);
     setCatalog(nextCatalog);
     setSales(nextSales);
+    setDiscounts(nextDiscounts);
   }, []);
 
   const handleServerEvents = useCallback(() => refresh(), [refresh]);
@@ -50,8 +53,15 @@ export default function usePosState({ setError, setNotice }) {
     try {
       const result = await run('sync_now');
       await Promise.all([refresh(), refreshSyncStatus()]);
-      if (result.errors?.length) setError(result.errors.join(' '));
-      else setNotice(`Synced — pulled ${result.pulled}, pushed ${result.pushed}.`);
+      if (result.errors?.length) {
+        setError(result.errors.join(' '));
+      } else if (result.skippedNotices?.length) {
+        setNotice(
+          `Synced — pulled ${result.pulled}, pushed ${result.pushed}. Skipped: ${result.skippedNotices.join(' | ')}`,
+        );
+      } else {
+        setNotice(`Synced — pulled ${result.pulled}, pushed ${result.pushed}.`);
+      }
       return result;
     } finally {
       setBusy(false);
@@ -195,6 +205,31 @@ export default function usePosState({ setError, setNotice }) {
     setCart(await run('cart_clear'));
   }
 
+  async function applyDiscount(discountId) {
+    setError('');
+    const next = await run('cart_apply_discount', { discountId: discountId || null });
+    setCart(next);
+    return next;
+  }
+
+  async function createAdhocDiscount(payload) {
+    setError('');
+    const next = await run('cart_create_adhoc_discount', payload);
+    setCart(next);
+    const nextDiscounts = await pos('list_discounts');
+    setDiscounts(nextDiscounts);
+    setNotice(`Applied ad-hoc discount: ${payload.name}`);
+    return next;
+  }
+
+  async function recordCreditPayment(payload) {
+    setError('');
+    const updatedSale = await run('record_credit_payment', payload);
+    await refresh();
+    setNotice(`Credit payment recorded for ${updatedSale.receiptNumber}.`);
+    return updatedSale;
+  }
+
   async function handleSearchChange(value) {
     setQuery(value);
     if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -234,6 +269,7 @@ export default function usePosState({ setError, setNotice }) {
   return {
     settings,
     cart,
+    discounts,
     sales,
     query,
     loading,
@@ -255,6 +291,9 @@ export default function usePosState({ setError, setNotice }) {
     onQty: updateQty,
     onRemove: removeLine,
     onClear: clearCart,
+    onApplyDiscount: applyDiscount,
+    onCreateAdhocDiscount: createAdhocDiscount,
+    onRecordCreditPayment: recordCreditPayment,
     onSaveSettings: saveSettings,
     onSync: syncNow,
     onExportSyncStatus: exportSyncStatus,

@@ -29,14 +29,14 @@ export function DashboardPage() {
 
   const navItems = [
     {
-      to: '/',
+      to: '/backend',
       label: 'Analytics & KPI',
       icon: 'dashboard',
       badge: null,
-      isActive: location.pathname === '/' || location.pathname === '/analytics',
+      isActive: location.pathname === '/backend' || location.pathname === '/backend/analytics',
     },
     {
-      to: '/inventory',
+      to: '/backend/inventory',
       label: 'Store Inventory',
       icon: 'warehouse',
       badge: (
@@ -44,17 +44,10 @@ export function DashboardPage() {
           ADJUST
         </span>
       ),
-      isActive: location.pathname === '/inventory',
+      isActive: location.pathname === '/backend/inventory',
     },
     {
-      to: '/inventory/workflow',
-      label: 'Product to stock',
-      icon: 'add_box',
-      badge: null,
-      isActive: location.pathname === '/inventory/workflow',
-    },
-    {
-      to: '/catalog',
+      to: '/backend/catalog',
       label: 'Catalog & Styles',
       icon: 'inventory_2',
       badge: (
@@ -62,24 +55,38 @@ export function DashboardPage() {
           {productsCount}
         </span>
       ),
-      isActive: location.pathname.startsWith('/catalog') || location.pathname.startsWith('/variants'),
+      isActive: location.pathname.startsWith('/backend/catalog') || location.pathname.startsWith('/backend/variants'),
     },
     {
-      to: '/categories',
+      to: '/backend/barcodes',
+      label: 'Barcode labels',
+      icon: 'barcode_scanner',
+      badge: null,
+      isActive: location.pathname.startsWith('/backend/barcodes'),
+    },
+    {
+      to: '/backend/banners',
+      label: 'Shop banners',
+      icon: 'view_carousel',
+      badge: null,
+      isActive: location.pathname.startsWith('/backend/banners'),
+    },
+    {
+      to: '/backend/categories',
       label: 'Categories',
       icon: 'category',
       badge: null,
-      isActive: location.pathname.startsWith('/categories'),
+      isActive: location.pathname.startsWith('/backend/categories'),
     },
     {
-      to: '/stores',
+      to: '/backend/stores',
       label: 'Stores',
       icon: 'storefront',
       badge: null,
-      isActive: location.pathname.startsWith('/stores'),
+      isActive: location.pathname.startsWith('/backend/stores'),
     },
     {
-      to: '/staff',
+      to: '/backend/staff',
       label: 'Staff & Access',
       icon: 'manage_accounts',
       badge: (
@@ -87,31 +94,45 @@ export function DashboardPage() {
           RBAC
         </span>
       ),
-      isActive: location.pathname.startsWith('/staff'),
+      isActive: location.pathname.startsWith('/backend/staff'),
     },
     {
-      to: '/sales',
+      to: '/backend/sales',
       label: 'Sales',
       icon: 'receipt_long',
       badge: null,
-      isActive: location.pathname.startsWith('/sales'),
+      isActive: location.pathname.startsWith('/backend/sales'),
     },
     {
-      to: '/ledger',
+      to: '/backend/customers',
+      label: 'Customers',
+      icon: 'account_balance_wallet',
+      badge: null,
+      isActive: location.pathname.startsWith('/backend/customers'),
+    },
+    {
+      to: '/backend/discounts',
+      label: 'Discounts',
+      icon: 'sell',
+      badge: null,
+      isActive: location.pathname.startsWith('/backend/discounts'),
+    },
+    {
+      to: '/backend/ledger',
       label: 'Stock Ledger',
       icon: 'table_chart',
       badge: <span className="w-2 h-2 rounded-full bg-error animate-pulse" />,
-      isActive: location.pathname.startsWith('/ledger'),
+      isActive: location.pathname.startsWith('/backend/ledger'),
     },
-    ...(isOwner
-      ? [{
-          to: '/sync',
-          label: 'Store Sync',
-          icon: 'sync',
-          badge: null,
-          isActive: location.pathname.startsWith('/sync'),
-        }]
-      : []),
+    {
+      to: '/backend/settings',
+      label: 'Settings',
+      icon: 'settings',
+      badge: null,
+      isActive: location.pathname.startsWith('/backend/settings')
+        || location.pathname.startsWith('/backend/sync')
+        || location.pathname.startsWith('/backend/finance'),
+    },
   ];
 
   return (
@@ -120,7 +141,7 @@ export function DashboardPage() {
       {/* DESKTOP SIDEBAR NAVIGATION (Visible on md and larger)             */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       <aside className="hidden md:flex flex-col justify-between fixed left-0 top-0 h-full w-64 bg-surface-container-lowest border-r border-outline-variant/30 z-50 select-none">
-        <div className="flex flex-col">
+        <div className="flex flex-col min-h-0 flex-1">
           {/* Logo Header */}
           <div className="h-14 px-space-lg flex items-center justify-between border-b border-outline-variant/30 bg-surface-container-low">
             <div className="flex items-center gap-space-sm">
@@ -142,8 +163,20 @@ export function DashboardPage() {
           </div>
 
           {/* Navigation Items */}
-          <div className="px-space-md py-space-sm">
+          <div className="px-space-md py-space-sm overflow-y-auto min-h-0 flex-1">
             <div className="px-space-sm pb-space-xs">
+              <NavLink
+                to="/"
+                className="mb-2 flex items-center justify-between px-space-sm py-2 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[18px]">storefront</span>
+                  <span className="font-body-md text-body-md">Shop</span>
+                </div>
+                <span className="font-label-sm text-[10px] bg-secondary-fixed text-on-secondary-fixed px-1.5 py-0.5 rounded font-mono font-bold">
+                  PUBLIC
+                </span>
+              </NavLink>
               <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">
                 Workspaces
               </span>
@@ -177,7 +210,7 @@ export function DashboardPage() {
         <div className="p-space-md border-t border-outline-variant/30 bg-surface-container-lowest flex flex-col gap-space-sm">
           <div className="flex items-center justify-between px-space-xs">
             <div className="flex items-center gap-2 min-w-0">
-              <NavLink to={`/staff/${user?.id}`} className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-label-md font-bold shrink-0">
+              <NavLink to={`/backend/staff/${user?.id}`} className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-label-md font-bold shrink-0">
                 {user?.username ? user.username.slice(0, 2).toUpperCase() : 'DV'}
               </NavLink>
               <div className="flex flex-col min-w-0">

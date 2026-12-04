@@ -12,7 +12,7 @@ export default function PublicRoute() {
   if (isLoading) return null;
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/backend" replace />;
   }
 
   return <Outlet />;

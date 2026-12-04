@@ -3,6 +3,15 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
 import { formatApiError } from '../utils/apiError';
+import VariantRowsEditor, {
+  emptyVariantRow,
+  filledVariantRows,
+  optionKey,
+  toVariantPayload,
+  validateVariantRows,
+} from '../components/catalog/VariantRowsEditor';
+import VariantMatrixBuilder from '../components/catalog/VariantMatrixBuilder';
+import ScanToAdd from '../components/catalog/ScanToAdd';
 
 export default function CreateProductPage() {
   const navigate = useNavigate();
@@ -10,8 +19,6 @@ export default function CreateProductPage() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Form states
   const [productData, setProductData] = useState({
     name: '',
     style_code: '',
@@ -19,19 +26,9 @@ export default function CreateProductPage() {
     description: '',
     is_active: true,
   });
+  const [variantRows, setVariantRows] = useState([emptyVariantRow()]);
+  const [imageFiles, setImageFiles] = useState([]);
 
-  // Optional first variation
-  const [addVariant, setAddVariant] = useState(true);
-  const [variantData, setVariantData] = useState({
-    size: 'M',
-    color: 'Black',
-    price: '95.00',
-    cost: '35.00',
-    sku: '',
-    barcode: '',
-  });
-
-  // Fetch categories for dropdown
   const { data: categoriesData } = useQuery({
     queryKey: ['categories'],
     queryFn: () => apiClient.get('/api/categories/'),
@@ -47,16 +44,20 @@ export default function CreateProductPage() {
       setErrorMsg('Product name is required.');
       return;
     }
+    const variantError = validateVariantRows(variantRows);
+    if (variantError) {
+      setErrorMsg(variantError);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
-      // 1. Create Product
       const payload = {
         name: productData.name.trim(),
         description: productData.description.trim(),
         is_active: productData.is_active,
+        variants: filledVariantRows(variantRows).map(toVariantPayload),
       };
-
       if (productData.style_code.trim()) {
         payload.style_code = productData.style_code.trim().toUpperCase();
       }
@@ -65,49 +66,34 @@ export default function CreateProductPage() {
       }
 
       const createdProduct = await apiClient.post('/api/products/', payload);
-      const newProductId = createdProduct.id;
-
-      // 2. Optionally create the initial SKU Variant
-      if (addVariant && newProductId) {
-        const vPayload = {
-          product: newProductId,
-          size: variantData.size.trim() || 'M',
-          color: variantData.color.trim() || 'Black',
-          price: parseFloat(variantData.price) || 0,
-          cost: parseFloat(variantData.cost) || 0,
-          is_active: true,
-        };
-        if (variantData.sku.trim()) {
-          vPayload.sku = variantData.sku.trim().toUpperCase();
-        }
-        if (variantData.barcode.trim()) {
-          vPayload.barcode = variantData.barcode.trim();
-        }
-
-        await apiClient.post('/api/variants/', vPayload);
+      for (const file of imageFiles) {
+        const body = new FormData();
+        body.append('product', createdProduct.id);
+        body.append('image', file);
+        body.append('alt_text', file.name.replace(/\.[^.]+$/, ''));
+        await apiClient.post('/api/product-images/', body);
       }
-
       await queryClient.invalidateQueries({ queryKey: ['products'] });
-      navigate(`/catalog/${newProductId}`);
+      await queryClient.invalidateQueries({ queryKey: ['variants'] });
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      navigate(`/backend/catalog/${createdProduct.id}`);
     } catch (err) {
-      setErrorMsg(formatApiError(err, 'Could not save the product. Check the details and try again.'));
+      setErrorMsg(formatApiError(err, 'Could not save the product. Check size, color, and quantity.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <main className="flex-1 p-3 sm:p-space-lg max-w-4xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
-      {/* Breadcrumb */}
+    <main className="flex-1 p-3 sm:p-space-lg max-w-5xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
       <nav className="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
-        <Link to="/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
+        <Link to="/backend/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
           <span className="material-symbols-outlined text-[14px]">inventory_2</span>Catalog
         </Link>
         <span className="material-symbols-outlined text-[14px]">chevron_right</span>
         <span className="text-on-surface font-semibold">New Product Style</span>
       </nav>
 
-      {/* Header */}
       <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md sm:p-space-lg">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
@@ -118,13 +104,12 @@ export default function CreateProductPage() {
               Register Product Style
             </h1>
             <p className="font-body-sm text-body-sm text-on-surface-variant">
-              Add a new style to the central merchandise catalog. Style code, SKU, and barcode are automatically generated if left blank.
+              Create the style, its size/color SKUs, and initial Central Storage stock in one step. Quantity cannot be zero. Matching size and color is not allowed.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-space-md">
         {errorMsg && (
           <div className="bg-error-container text-on-error-container rounded-lg p-3 font-body-sm text-body-sm flex items-start gap-2">
@@ -164,9 +149,6 @@ export default function CreateProductPage() {
                 placeholder="Auto-generated e.g. OTT-4892"
                 className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono uppercase focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
               />
-              <span className="font-label-sm text-[10px] text-outline font-mono mt-1 block">
-                Leave empty for automatic 3-letter prefix + number assignment.
-              </span>
             </div>
 
             <div>
@@ -219,116 +201,45 @@ export default function CreateProductPage() {
           </div>
         </div>
 
-        {/* Initial Variant Section */}
-        <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md sm:p-space-lg space-y-space-md">
-          <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
-            <div>
-              <h2 className="font-headline-sm text-body-lg text-on-surface font-semibold">
-                2. Initial Variant / SKU (Optional)
-              </h2>
-              <p className="font-label-sm text-[11px] text-on-surface-variant">
-                Create the first color and size SKU alongside this style.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={addVariant}
-              onChange={(e) => setAddVariant(e.target.checked)}
-              className="w-4 h-4 accent-primary cursor-pointer"
-            />
-          </div>
-
-          {addVariant && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-space-md">
-              <div>
-                <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                  Size
-                </label>
-                <input
-                  type="text"
-                  value={variantData.size}
-                  onChange={(e) => setVariantData({ ...variantData, size: e.target.value })}
-                  placeholder="e.g. S, M, L, 32"
-                  className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
-                />
-              </div>
-
-              <div>
-                <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                  Color
-                </label>
-                <input
-                  type="text"
-                  value={variantData.color}
-                  onChange={(e) => setVariantData({ ...variantData, color: e.target.value })}
-                  placeholder="e.g. Black, Olive, Navy"
-                  className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
-                />
-              </div>
-
-              <div>
-                <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                  Retail Price ($)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={variantData.price}
-                  onChange={(e) => setVariantData({ ...variantData, price: e.target.value })}
-                  placeholder="95.00"
-                  className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono font-semibold text-[#047857] focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
-                />
-              </div>
-
-              <div>
-                <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                  Unit Cost ($)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={variantData.cost}
-                  onChange={(e) => setVariantData({ ...variantData, cost: e.target.value })}
-                  placeholder="35.00"
-                  className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                  SKU Code (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={variantData.sku}
-                  onChange={(e) => setVariantData({ ...variantData, sku: e.target.value.toUpperCase() })}
-                  placeholder="Auto-generated e.g. OTT-BLK-M"
-                  className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono uppercase focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                  Barcode (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={variantData.barcode}
-                  onChange={(e) => setVariantData({ ...variantData, barcode: e.target.value })}
-                  placeholder="Auto-generated 13-digit EAN-13"
-                  className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
-                />
-              </div>
-            </div>
+        <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md sm:p-space-lg space-y-3">
+          <h2 className="font-headline-sm text-body-lg text-on-surface font-semibold border-b border-outline-variant/20 pb-2">
+            Product photos
+          </h2>
+          <p className="font-body-sm text-on-surface-variant">Optional now. These appear on the public shop listing.</p>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            multiple
+            onChange={(event) => setImageFiles(Array.from(event.target.files || []))}
+            className="block w-full text-sm"
+          />
+          {imageFiles.length > 0 && (
+            <p className="text-sm text-on-surface-variant">{imageFiles.length} photo{imageFiles.length === 1 ? '' : 's'} ready to upload after save.</p>
           )}
         </div>
 
-        {/* Buttons */}
+        <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md sm:p-space-lg space-y-space-md">
+          <div className="border-b border-outline-variant/20 pb-2">
+            <h2 className="font-headline-sm text-body-lg text-on-surface font-semibold">
+              2. Variants and initial stock
+            </h2>
+            <p className="font-label-sm text-[11px] text-on-surface-variant">
+              Scan an existing product label to add a size/color row, or generate a grid for new internal barcodes.
+            </p>
+          </div>
+          <ScanToAdd
+            rows={variantRows}
+            onChange={setVariantRows}
+            existingKeys={variantRows.map((row) => optionKey(row.size, row.color))}
+            fillFocusedBarcode
+          />
+          <VariantMatrixBuilder rows={variantRows} onGenerate={setVariantRows} />
+          <VariantRowsEditor rows={variantRows} onChange={setVariantRows} />
+        </div>
+
         <div className="flex items-center justify-end gap-3 pt-2">
           <Link
-            to="/catalog"
+            to="/backend/catalog"
             className="h-11 px-6 bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md font-semibold rounded-lg transition-colors flex items-center"
           >
             Cancel
@@ -339,7 +250,7 @@ export default function CreateProductPage() {
             className="h-11 px-8 bg-primary hover:bg-primary-container text-on-primary font-body-md font-semibold rounded-lg shadow-md transition-all active:scale-95 disabled:opacity-60 flex items-center gap-2 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">check</span>
-            <span>{isSubmitting ? 'Registering Style…' : 'Create Product'}</span>
+            <span>{isSubmitting ? 'Registering Style…' : 'Create product and stock'}</span>
           </button>
         </div>
       </form>

@@ -1,15 +1,18 @@
 /**
- * VariantDetailPage – /variants/:variantId
+ * VariantDetailPage – /backend/variants/:variantId
  *
  * Tabs:
  *   Overview      – SKU, barcode, size, color, price, cost, timestamps
  *   Inventory     – per-store stock levels for this variant
  *   Ledger        – ledger entries scoped to this variant
  */
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
+import { formatApiError } from '../utils/apiError';
+import { truncateLabel } from '../utils/truncateLabel';
+import formatMoney from '../utils/formatMoney';
 
 const TABS = ['Overview', 'Inventory', 'Ledger'];
 
@@ -40,8 +43,8 @@ function LedgerEntryRow({ entry }) {
       <div className="flex items-center gap-4 shrink-0">
         {(entry.unit_price != null) && (
           <div className="flex flex-col text-right">
-            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">@ ${Number(entry.unit_price).toFixed(2)}</span>
-            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">Cost ${Number(entry.unit_cost ?? 0).toFixed(2)}</span>
+            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">@ {formatMoney(entry.unit_price)}</span>
+            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">Cost {formatMoney(entry.unit_cost ?? 0)}</span>
           </div>
         )}
         <div className="flex flex-col text-right">
@@ -64,6 +67,9 @@ export default function VariantDetailPage() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('Overview');
   const [statusBusy, setStatusBusy] = useState(false);
+  const [variantForm, setVariantForm] = useState({ size: '', color: '', price: '', cost: '', is_active: true });
+  const [variantSaveError, setVariantSaveError] = useState('');
+  const [variantSaveBusy, setVariantSaveBusy] = useState(false);
 
   // Inventory tab filters
   const [invSearch, setInvSearch] = useState('');
@@ -78,6 +84,17 @@ export default function VariantDetailPage() {
     queryFn: () => apiClient.get(`/api/variants/${variantId}/`),
     enabled: !!variantId,
   });
+
+  useEffect(() => {
+    if (!variant) return;
+    setVariantForm({
+      size: variant.size || '',
+      color: variant.color || '',
+      price: variant.price ?? '',
+      cost: variant.cost ?? '',
+      is_active: variant.is_active !== false,
+    });
+  }, [variant]);
 
   const { data: inventoryData, isLoading: loadingInventory } = useQuery({
     queryKey: ['variant-inventory', variantId],
@@ -142,13 +159,13 @@ export default function VariantDetailPage() {
     <main className="flex-1 p-3 sm:p-space-lg max-w-5xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant flex-wrap">
-        <Link to="/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
+        <Link to="/backend/catalog" className="hover:text-primary transition-colors flex items-center gap-1">
           <span className="material-symbols-outlined text-[14px]">inventory_2</span>Catalog
         </Link>
         <span className="material-symbols-outlined text-[14px]">chevron_right</span>
         {productId && (
           <>
-            <Link to={`/catalog/${productId}`} className="hover:text-primary transition-colors truncate max-w-[140px]">
+            <Link to={`/backend/catalog/${productId}`} className="hover:text-primary transition-colors truncate max-w-[140px]">
               {variant?.product?.name || `Product #${productId}`}
             </Link>
             <span className="material-symbols-outlined text-[14px]">chevron_right</span>
@@ -184,10 +201,13 @@ export default function VariantDetailPage() {
                   </span>
                 )}
               </div>
+              <p className="font-body-sm font-semibold text-on-surface" title={variant?.product_name || variant?.product?.name || ''}>
+                {truncateLabel(variant?.product_name || variant?.product?.name || 'Product')}
+              </p>
               <h1 className="font-headline-md text-headline-sm sm:text-headline-md text-on-surface font-mono">{variant?.sku}</h1>
               <span className="font-label-sm text-[10px] text-outline font-mono">Barcode: {variant?.barcode || '—'}</span>
               {productId && (
-                <Link to={`/catalog/${productId}`} className="font-label-sm text-label-sm text-primary hover:underline flex items-center gap-1 mt-1">
+                <Link to={`/backend/catalog/${productId}`} className="font-label-sm text-label-sm text-primary hover:underline flex items-center gap-1 mt-1">
                   <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
                   View Parent Product: {variant?.product?.name || `#${productId}`}
                 </Link>
@@ -198,13 +218,13 @@ export default function VariantDetailPage() {
                 <div className="flex flex-col items-end">
                   <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Price</span>
                   <span className="font-mono font-bold text-[#047857] text-[18px]">
-                    {variant?.price != null ? `$${Number(variant.price).toFixed(2)}` : '—'}
+                    {variant?.price != null ? formatMoney(variant.price) : '—'}
                   </span>
                 </div>
                 <div className="flex flex-col items-end">
                   <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Cost</span>
                   <span className="font-mono font-semibold text-on-surface text-[18px]">
-                    {variant?.cost != null ? `$${Number(variant.cost).toFixed(2)}` : '—'}
+                    {variant?.cost != null ? formatMoney(variant.cost) : '—'}
                   </span>
                 </div>
               </div>
@@ -252,36 +272,58 @@ export default function VariantDetailPage() {
 
       {/* ── Overview Tab ─────────────────────────────────────────── */}
       {activeTab === 'Overview' && (
-        <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 divide-y divide-outline-variant/20">
-          {loadingVariant ? (
-            <div className="p-space-lg animate-pulse space-y-3">
-              {[1,2,3,4].map(i => <div key={i} className="h-4 bg-surface-container rounded w-3/4" />)}
-            </div>
-          ) : (
-            [
-              { label: 'SKU',           value: <span className="font-mono">{variant?.sku}</span> },
-              { label: 'Barcode',       value: <span className="font-mono">{variant?.barcode || '—'}</span> },
-              { label: 'Size',          value: variant?.size || '—' },
-              { label: 'Color',         value: variant?.color || '—' },
-              { label: 'Sale Price',    value: variant?.price != null ? `$${Number(variant.price).toFixed(2)}` : '—' },
-              { label: 'Unit Cost',     value: variant?.cost != null ? `$${Number(variant.cost).toFixed(2)}` : '—' },
-              { label: 'Margin',        value: variant?.price != null && variant?.cost != null
-                ? `${(((variant.price - variant.cost) / variant.price) * 100).toFixed(1)}%`
-                : '—' },
-              { label: 'Status',        value: variant?.is_active ? '✓ Active' : '✗ Inactive' },
-              { label: 'Parent Product',value: productId
-                ? <Link to={`/catalog/${productId}`} className="text-primary hover:underline">{variant?.product?.name || `Product #${productId}`}</Link>
-                : '—' },
-              { label: 'Created',       value: variant?.created_at ? new Date(variant.created_at).toLocaleString() : '—' },
-              { label: 'Last Updated',  value: variant?.updated_at ? new Date(variant.updated_at).toLocaleString() : '—' },
-            ].map(({ label, value }) => (
-              <div key={label} className="flex items-start justify-between px-space-md py-3 gap-4">
-                <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold w-36 shrink-0">{label}</span>
-                <span className="font-body-md text-body-md text-on-surface text-right">{value}</span>
-              </div>
-            ))
-          )}
-        </div>
+        <form
+          className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md space-y-3"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setVariantSaveBusy(true);
+            setVariantSaveError('');
+            try {
+              await apiClient.patch(`/api/variants/${variantId}/`, {
+                size: variantForm.size.trim(),
+                color: variantForm.color.trim(),
+                price: variantForm.price,
+                cost: variantForm.cost,
+                is_active: variantForm.is_active,
+              });
+              await queryClient.invalidateQueries({ queryKey: ['variant', variantId] });
+              await queryClient.invalidateQueries({ queryKey: ['variants'] });
+              if (productId) await queryClient.invalidateQueries({ queryKey: ['product', productId] });
+            } catch (err) {
+              setVariantSaveError(formatApiError(err, 'Could not save this variant. Size and color must stay unique.'));
+            } finally {
+              setVariantSaveBusy(false);
+            }
+          }}
+        >
+          {variantSaveError && <p className="rounded-lg bg-error-container p-2 text-sm text-on-error-container">{variantSaveError}</p>}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block text-sm font-semibold">Size
+              <input className="mt-1 w-full h-10 px-3 rounded-lg bg-surface-container-low" value={variantForm.size} onChange={(e) => setVariantForm({ ...variantForm, size: e.target.value })} />
+            </label>
+            <label className="block text-sm font-semibold">Color
+              <input className="mt-1 w-full h-10 px-3 rounded-lg bg-surface-container-low" value={variantForm.color} onChange={(e) => setVariantForm({ ...variantForm, color: e.target.value })} />
+            </label>
+            <label className="block text-sm font-semibold">Price (ERN)
+              <input type="number" min="0" step="0.01" className="mt-1 w-full h-10 px-3 rounded-lg bg-surface-container-low font-mono" value={variantForm.price} onChange={(e) => setVariantForm({ ...variantForm, price: e.target.value })} />
+            </label>
+            <label className="block text-sm font-semibold">Cost (ERN)
+              <input type="number" min="0" step="0.01" className="mt-1 w-full h-10 px-3 rounded-lg bg-surface-container-low font-mono" value={variantForm.cost} onChange={(e) => setVariantForm({ ...variantForm, cost: e.target.value })} />
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={variantForm.is_active} onChange={(e) => setVariantForm({ ...variantForm, is_active: e.target.checked })} />
+            Active SKU
+          </label>
+          <p className="text-xs text-on-surface-variant">Stock is not edited here. Use inventory adjustment to change quantities.</p>
+          <div className="grid sm:grid-cols-2 gap-2 text-sm">
+            <div className="rounded-lg bg-surface-container-low p-3"><span className="text-on-surface-variant text-[11px] uppercase">SKU</span><p className="font-mono">{variant?.sku || '—'}</p></div>
+            <div className="rounded-lg bg-surface-container-low p-3"><span className="text-on-surface-variant text-[11px] uppercase">Barcode</span><p className="font-mono">{variant?.barcode || '—'}</p></div>
+          </div>
+          <button type="submit" disabled={variantSaveBusy || loadingVariant} className="h-10 px-4 rounded-lg bg-primary text-on-primary font-semibold disabled:opacity-50">
+            {variantSaveBusy ? 'Saving…' : 'Save variant'}
+          </button>
+        </form>
       )}
 
       {/* ── Inventory Tab ────────────────────────────────────────── */}
@@ -320,7 +362,7 @@ export default function VariantDetailPage() {
                 {loadingInventory ? 'Loading…' : `${filteredInventory.length} / ${inventoryList.length} Locations`}
               </span>
               <Link
-                to={`/inventory?variant=${variantId}`}
+                to={`/backend/inventory?variant=${variantId}`}
                 className="h-8 px-2.5 bg-primary hover:bg-primary-container text-on-primary font-label-sm text-[11px] font-semibold rounded-lg shadow-sm flex items-center gap-1 transition-all cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[15px]">tune</span>

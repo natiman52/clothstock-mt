@@ -2,6 +2,8 @@ from django.contrib import admin
 from .models import (
     Store,
     Product,
+    ProductImage,
+    ShopBanner,
     Variant,
     StoreInventory,
     ServerEvent,
@@ -10,14 +12,25 @@ from .models import (
     Category,
     Sale,
     SaleItem,
-    StoreSyncState
+    StoreSyncState,
+    OrganizationSettings,
+    Discount,
+    CustomerAccount,
+    CreditPayment,
 )
 
 
 class VariantInline(admin.TabularInline):
     model = Variant
     extra = 1
-    fields = ('sku', 'barcode', 'size', 'color', 'price', 'cost', 'is_active')
+    fields = ('sku', 'barcode', 'barcode_source', 'barcode_status', 'size', 'color', 'price', 'cost', 'is_active')
+    readonly_fields = ('barcode_source', 'barcode_status')
+
+
+class ProductImageInline(admin.TabularInline):
+    model = ProductImage
+    extra = 1
+    fields = ('image', 'alt_text', 'sort_order', 'is_primary')
 
 @admin.register(StoreSyncState)
 class SyncStateAdmin(admin.ModelAdmin):
@@ -34,13 +47,21 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = ('name', 'style_code', 'category', 'is_active', 'created_at')
     list_filter = ('category', 'is_active')
     search_fields = ('name', 'style_code', 'description')
-    inlines = [VariantInline]
+    inlines = [ProductImageInline, VariantInline]
+
+
+@admin.register(ShopBanner)
+class ShopBannerAdmin(admin.ModelAdmin):
+    list_display = ('title', 'sort_order', 'is_active', 'updated_at')
+    list_filter = ('is_active',)
+    search_fields = ('title', 'kicker', 'body')
+    list_editable = ('sort_order', 'is_active')
 
 
 @admin.register(Variant)
 class VariantAdmin(admin.ModelAdmin):
-    list_display = ('sku', 'product', 'size', 'color', 'price', 'cost', 'barcode', 'is_active')
-    list_filter = ('is_active', 'size', 'color', 'product__category')
+    list_display = ('sku', 'product', 'size', 'color', 'price', 'cost', 'barcode', 'barcode_status', 'is_active')
+    list_filter = ('is_active', 'barcode_source', 'barcode_status', 'size', 'color', 'product__category')
     search_fields = ('sku', 'barcode', 'product__name', 'product__style_code')
     autocomplete_fields = ('product',)
 
@@ -111,8 +132,24 @@ class StockLedgerEntryAdmin(admin.ModelAdmin):
 
 @admin.register(Sale)
 class SaleAdmin(admin.ModelAdmin):
-    list_display=("sold_at",)
+    list_display=("sold_at", 'receipt_number', 'payment_method', 'total_amount', 'discount_amount', 'amount_on_credit')
 
 @admin.register(SaleItem)
 class SaleItemAdmin(admin.ModelAdmin):
     list_display = ("sale",)
+
+@admin.register(OrganizationSettings)
+class OrganizationSettingsAdmin(admin.ModelAdmin):
+    list_display = ('tax_rate_percent', 'thermal_printer_host', 'updated_at')
+
+@admin.register(Discount)
+class DiscountAdmin(admin.ModelAdmin):
+    list_display = ('name', 'discount_type', 'value', 'is_active', 'source', 'created_by')
+
+@admin.register(CustomerAccount)
+class CustomerAccountAdmin(admin.ModelAdmin):
+    list_display = ('phone', 'name', 'balance')
+
+@admin.register(CreditPayment)
+class CreditPaymentAdmin(admin.ModelAdmin):
+    list_display = ('sale', 'amount', 'customer_phone', 'received_at')

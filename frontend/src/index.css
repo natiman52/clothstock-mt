@@ -65,6 +65,35 @@
   --spacing-margin-desktop: 1.5rem;
   --spacing-gutter: 0.75rem;
   --spacing-gutter-desktop: 1rem;
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 32px;
+  --spacing-page-margin: 16px;
+
+  --color-shop-primary: #8f4a00;
+  --color-shop-on-primary: #ffffff;
+  --color-shop-primary-container: #b15f0f;
+  --color-shop-secondary: #7f5535;
+  --color-shop-surface: #fbf9f4;
+  --color-shop-surface-low: #f5f3ee;
+  --color-shop-surface-container: #f0eee9;
+  --color-shop-surface-lowest: #ffffff;
+  --color-shop-surface-high: #eae8e3;
+  --color-shop-surface-variant: #f7decd;
+  --color-shop-on-surface: #1b1c19;
+  --color-shop-on-surface-variant: #544338;
+  --color-shop-outline: #877366;
+  --color-shop-outline-variant: #dac2b2;
+  --color-shop-inverse: #30312e;
+  --color-shop-on-inverse: #f2f1ec;
+  --color-shop-success: #1f5e46;
+
+  --font-display: "Instrument Serif", serif;
+  --font-headline: "Instrument Serif", serif;
+  --font-title: "Plus Jakarta Sans", sans-serif;
 }
 
 @layer base {
@@ -157,4 +186,64 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+.shop-root {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  background: var(--color-shop-surface);
+  color: var(--color-shop-on-surface);
+}
+
+.shop-root details > summary {
+  list-style: none;
+}
+.shop-root details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.shop-display {
+  font-family: "Instrument Serif", serif;
+  font-size: 32px;
+  line-height: 36px;
+  letter-spacing: -0.25px;
+  font-weight: 400;
+}
+@media (min-width: 768px) {
+  .shop-display {
+    font-size: 44px;
+    line-height: 48px;
+    letter-spacing: -0.5px;
+  }
+}
+
+.shop-headline {
+  font-family: "Instrument Serif", serif;
+  font-size: 28px;
+  line-height: 32px;
+  letter-spacing: -0.2px;
+  font-weight: 400;
+}
+@media (min-width: 768px) {
+  .shop-headline {
+    font-size: 36px;
+    line-height: 40px;
+    letter-spacing: -0.25px;
+  }
+}
+
+.shop-title {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 600;
+}
+
+.shop-label {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+
+@media print {
+  aside, header {
+    display: none !important;
+  }
 }

@@ -1,8 +1,9 @@
 use crate::db::{get_setting, load_settings, log_action, now_iso, set_setting};
 use crate::error::{PosError, PosResult};
 use crate::models::{
-    fmt_money, parse_money, CartLine, CartSnapshot, CatalogCategory, CatalogProduct,
-    CatalogVariant, InitStatus, SaleItemRow, SaleRow, SyncStatus, TerminalSettings,
+    fmt_money, parse_money, round_money, CartLine, CartSnapshot, CatalogCategory, CatalogProduct,
+    CatalogVariant, CreditPaymentRow, DiscountRow, InitStatus, PrintableBarcode, SaleItemRow, SaleRow, SyncStatus,
+    TerminalSettings,
 };
 use crate::onboarding;
 use crate::sync;
@@ -61,6 +62,7 @@ pub fn save_settings(
     store_name: String,
     cashier_name: String,
     username: String,
+    qz_printer_name: Option<String>,
 ) -> PosResult<TerminalSettings> {
     let db = conn(&state);
     set_setting(&db, "api_url", api_url.trim())?;
@@ -69,6 +71,9 @@ pub fn save_settings(
     set_setting(&db, "store_name", store_name.trim())?;
     set_setting(&db, "cashier_name", cashier_name.trim())?;
     set_setting(&db, "username", username.trim())?;
+    if let Some(printer) = qz_printer_name {
+        set_setting(&db, "qz_printer_name", printer.trim())?;
+    }
     let mut settings = load_settings(&db)?;
     settings.auth_token.clear();
     Ok(settings)
@@ -123,6 +128,9 @@ fn map_variant(row: &rusqlite::Row<'_>) -> rusqlite::Result<CatalogVariant> {
         cost: row.get(10)?,
         quantity_on_hand: row.get::<_, i64>(11).unwrap_or(0),
         is_active: row.get::<_, i64>(12).unwrap_or(1) == 1,
+        barcode_source: String::new(),
+        barcode_status: String::new(),
+        printed_at: None,
     })
 }
 
@@ -291,6 +299,61 @@ pub fn browse_categories(
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
+fn load_discount_by_id(db: &rusqlite::Connection, id: &str) -> PosResult<Option<DiscountRow>> {
+    if id.trim().is_empty() {
+        return Ok(None);
+    }
+    let row = db
+        .query_row(
+            "SELECT id, name, discount_type, value, is_active, source, one_shot,
+                    created_by_name, customer_name, customer_phone, variant_ids_json
+             FROM discounts WHERE id = ?1",
+            params![id],
+            |r| {
+                let variant_json: String = r.get(10)?;
+                let variant_ids: Vec<String> = serde_json::from_str(&variant_json).unwrap_or_default();
+                Ok(DiscountRow {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    discount_type: r.get(2)?,
+                    value: r.get(3)?,
+                    is_active: r.get::<_, i64>(4)? == 1,
+                    source: r.get(5)?,
+                    one_shot: r.get::<_, i64>(6)? == 1,
+                    created_by_name: r.get(7)?,
+                    customer_name: r.get(8)?,
+                    customer_phone: r.get(9)?,
+                    variant_ids,
+                })
+            },
+        )
+        .optional()?;
+    Ok(row)
+}
+
+fn compute_discount_for_lines(items: &[CartLine], discount: &DiscountRow) -> f64 {
+    let eligible_base: f64 = if discount.variant_ids.is_empty() {
+        items.iter().map(|i| parse_money(&i.line_total)).sum()
+    } else {
+        items
+            .iter()
+            .filter(|i| discount.variant_ids.iter().any(|vid| vid == &i.variant_id))
+            .map(|i| parse_money(&i.line_total))
+            .sum()
+    };
+    let eligible_base = round_money(eligible_base);
+    let val = parse_money(&discount.value);
+    if eligible_base <= 0.0 || val <= 0.0 {
+        return 0.0;
+    }
+    let raw = if discount.discount_type.eq_ignore_ascii_case("PERCENT") {
+        round_money(eligible_base * val.min(100.0) / 100.0)
+    } else {
+        round_money(val)
+    };
+    raw.min(eligible_base)
+}
+
 fn load_cart(db: &rusqlite::Connection) -> PosResult<CartSnapshot> {
     let mut stmt = db.prepare(
         "SELECT c.variant_id, p.name, v.sku, v.barcode, v.size, v.color,
@@ -327,17 +390,41 @@ fn load_cart(db: &rusqlite::Connection) -> PosResult<CartSnapshot> {
         items.push(row?);
     }
     let item_count = items.iter().map(|i| i.quantity).sum();
-    let subtotal = items
-        .iter()
-        .map(|i| parse_money(&i.line_total))
-        .sum::<f64>();
+    let subtotal = round_money(items.iter().map(|i| parse_money(&i.line_total)).sum::<f64>());
+
+    let active_discount_id = get_setting(db, "active_discount_id")?;
+    let applied_discount = match load_discount_by_id(db, &active_discount_id)? {
+        Some(d) if d.is_active => Some(d),
+        _ => None,
+    };
+    let discount_amount = match applied_discount.as_ref() {
+        Some(d) => compute_discount_for_lines(&items, d),
+        None => 0.0,
+    };
+
+    let tax_rate_str = {
+        let raw = get_setting(db, "tax_rate_percent")?;
+        if raw.trim().is_empty() { "0".to_string() } else { raw }
+    };
+    let tax_rate = parse_money(&tax_rate_str).max(0.0);
+    let taxable = round_money((subtotal - discount_amount).max(0.0));
+    let tax_amount = round_money(taxable * tax_rate / 100.0);
+    let total_amount = round_money(taxable + tax_amount);
+
     Ok(CartSnapshot {
         items,
         item_count,
         subtotal: fmt_money(subtotal),
-        discount_amount: fmt_money(0.0),
-        tax_amount: fmt_money(0.0),
-        total_amount: fmt_money(subtotal),
+        discount_amount: fmt_money(discount_amount),
+        tax_rate_percent: tax_rate_str,
+        tax_amount: fmt_money(tax_amount),
+        total_amount: fmt_money(total_amount),
+        discount_id: applied_discount.as_ref().map(|d| d.id.clone()),
+        discount_name: applied_discount.as_ref().map(|d| d.name.clone()).unwrap_or_default(),
+        discount_type: applied_discount.as_ref().map(|d| d.discount_type.clone()).unwrap_or_default(),
+        discount_value: applied_discount.as_ref().map(|d| d.value.clone()).unwrap_or_else(|| "0.00".into()),
+        is_discounted: discount_amount > 0.0 || applied_discount.is_some(),
+        applied_discount,
     })
 }
 
@@ -466,6 +553,133 @@ pub fn cart_remove(state: State<DbState>, variant_id: String) -> PosResult<CartS
 pub fn cart_clear(state: State<DbState>) -> PosResult<CartSnapshot> {
     let db = conn(&state);
     db.execute("DELETE FROM cart_items", [])?;
+    set_setting(&db, "active_discount_id", "")?;
+    load_cart(&db)
+}
+
+#[tauri::command]
+pub fn list_discounts(state: State<DbState>) -> PosResult<Vec<DiscountRow>> {
+    let db = conn(&state);
+    let mut stmt = db.prepare(
+        "SELECT id, name, discount_type, value, is_active, source, one_shot,
+                created_by_name, customer_name, customer_phone, variant_ids_json
+         FROM discounts
+         WHERE is_active = 1
+         ORDER BY rowid DESC",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let variant_json: String = r.get(10)?;
+        let variant_ids: Vec<String> = serde_json::from_str(&variant_json).unwrap_or_default();
+        Ok(DiscountRow {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            discount_type: r.get(2)?,
+            value: r.get(3)?,
+            is_active: r.get::<_, i64>(4)? == 1,
+            source: r.get(5)?,
+            one_shot: r.get::<_, i64>(6)? == 1,
+            created_by_name: r.get(7)?,
+            customer_name: r.get(8)?,
+            customer_phone: r.get(9)?,
+            variant_ids,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn cart_apply_discount(
+    state: State<DbState>,
+    discount_id: Option<String>,
+) -> PosResult<CartSnapshot> {
+    let db = conn(&state);
+    match discount_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        None => {
+            set_setting(&db, "active_discount_id", "")?;
+        }
+        Some(id) => {
+            let discount = load_discount_by_id(&db, id)?
+                .ok_or_else(|| PosError::msg("Discount not found on this terminal."))?;
+            if !discount.is_active {
+                return Err(PosError::msg("That discount is no longer active."));
+            }
+            set_setting(&db, "active_discount_id", &discount.id)?;
+        }
+    }
+    load_cart(&db)
+}
+
+#[tauri::command]
+pub fn cart_create_adhoc_discount(
+    state: State<DbState>,
+    name: String,
+    discount_type: String,
+    value: String,
+    one_shot: bool,
+    variant_ids: Vec<String>,
+    customer_name: Option<String>,
+    customer_phone: Option<String>,
+) -> PosResult<CartSnapshot> {
+    let clean_name = name.trim().to_string();
+    if clean_name.is_empty() {
+        return Err(PosError::msg("Discount name is required."));
+    }
+    let kind = discount_type.trim().to_uppercase();
+    if !matches!(kind.as_str(), "PERCENT" | "AMOUNT") {
+        return Err(PosError::msg("Discount type must be PERCENT or AMOUNT."));
+    }
+    let num_val = parse_money(&value);
+    if num_val <= 0.0 {
+        return Err(PosError::msg("Discount value must be greater than zero."));
+    }
+    if kind == "PERCENT" && num_val > 100.0 {
+        return Err(PosError::msg("Percentage discount cannot exceed 100%."));
+    }
+
+    let db = conn(&state);
+    let username = get_setting(&db, "username")?;
+    let cashier_name = get_setting(&db, "cashier_name")?;
+    let creator = if !username.is_empty() { username } else { cashier_name };
+    let discount_id = Uuid::new_v4().to_string();
+    let variant_ids_json = serde_json::to_string(&variant_ids).unwrap_or_else(|_| "[]".into());
+    let now = now_iso();
+
+    db.execute(
+        "INSERT INTO discounts (
+            id, name, discount_type, value, is_active, source, one_shot,
+            store_id, created_by_name, customer_name, customer_phone, variant_ids_json, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, 1, 'POS_ADHOC', ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            discount_id,
+            clean_name,
+            kind,
+            fmt_money(num_val),
+            if one_shot { 1 } else { 0 },
+            get_setting(&db, "store_id")?,
+            creator,
+            customer_name.unwrap_or_default().trim(),
+            customer_phone.unwrap_or_default().trim(),
+            variant_ids_json,
+            now,
+        ],
+    )?;
+    set_setting(&db, "active_discount_id", &discount_id)?;
+    let _ = log_action(
+        &db,
+        "CREATE_ADHOC_DISCOUNT",
+        &serde_json::json!({
+            "discount_id": discount_id,
+            "name": clean_name,
+            "discount_type": kind,
+            "value": fmt_money(num_val),
+            "created_by_name": creator,
+            "variant_ids": variant_ids,
+        }),
+    );
     load_cart(&db)
 }
 
@@ -474,11 +688,13 @@ pub fn checkout(
     state: State<DbState>,
     payment_method: String,
     amount_tendered: String,
+    amount_paid: Option<String>,
     customer_name: String,
+    customer_phone: Option<String>,
     notes: String,
 ) -> PosResult<SaleRow> {
     let method = payment_method.to_uppercase();
-    if !["CASH", "CARD", "MOBILE", "MIXED", "OTHER"].contains(&method.as_str()) {
+    if !["CASH", "CARD", "MOBILE", "CREDIT", "MIXED", "OTHER"].contains(&method.as_str()) {
         return Err(PosError::msg("Unsupported payment method."));
     }
 
@@ -491,16 +707,44 @@ pub fn checkout(
     }
 
     let total = parse_money(&cart.total_amount);
+    let mut paid = match amount_paid.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => round_money(parse_money(raw).max(0.0)),
+        None => {
+            if method == "CREDIT" {
+                0.0
+            } else {
+                total
+            }
+        }
+    };
+    if paid > total + 0.001 {
+        paid = total;
+    }
+    let on_credit = round_money((total - paid).max(0.0));
+    let clean_phone = customer_phone.unwrap_or_default().trim().to_string();
+    if on_credit > 0.001 && clean_phone.is_empty() {
+        return Err(PosError::msg(
+            "A customer phone number is required for credit sales.",
+        ));
+    }
+
     let tendered = if amount_tendered.trim().is_empty() {
-        total
+        paid
     } else {
         parse_money(&amount_tendered)
     };
-    if matches!(method.as_str(), "CASH" | "MIXED") && tendered + 0.001 < total {
+    if matches!(method.as_str(), "CASH") && tendered + 0.001 < paid {
+        return Err(PosError::msg(format!(
+            "Payment failed: tendered {} is less than amount due now {}.",
+            fmt_money(tendered),
+            fmt_money(paid)
+        )));
+    }
+    if method == "MIXED" && on_credit <= 0.001 && tendered + 0.001 < paid {
         return Err(PosError::msg(format!(
             "Payment failed: tendered {} is less than total {}.",
             fmt_money(tendered),
-            cart.total_amount
+            fmt_money(paid)
         )));
     }
 
@@ -538,53 +782,91 @@ pub fn checkout(
     let receipt = format!("{prefix}-{day}-{:04}", today_count + 1);
     let sold_at = now_iso();
     let cashier = get_setting(&tx, "cashier_name")?;
-    let change_due = (tendered - total).max(0.0);
+    let username = get_setting(&tx, "username")?;
+    let cashier_user_id: Option<i64> = if !username.is_empty() {
+        tx.query_row(
+            "SELECT id FROM staff_users WHERE username = ?1 COLLATE NOCASE LIMIT 1",
+            params![username],
+            |r| r.get(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
+    let change_due = (tendered - paid).max(0.0);
 
     tx.execute(
         "INSERT INTO sales (
             id, receipt_number, sold_at, payment_method, status,
-            subtotal, discount_amount, tax_amount, total_amount,
-            amount_tendered, change_due, cashier_name, customer_name, notes, sync_status, created_at
-         ) VALUES (?1, ?2, ?3, ?4, 'COMPLETED', ?5, '0.00', '0.00', ?6, ?7, ?8, ?9, ?10, ?11, 'PENDING', ?3)",
+            subtotal, discount_id, discount_name, discount_type, discount_value, discount_amount,
+            tax_rate_percent, tax_amount, total_amount,
+            amount_tendered, change_due, amount_paid, amount_on_credit, credit_original_amount,
+            cashier_name, customer_name, customer_phone, notes, sync_status, created_at
+         ) VALUES (
+            ?1, ?2, ?3, ?4, 'COMPLETED',
+            ?5, ?6, ?7, ?8, ?9, ?10,
+            ?11, ?12, ?13,
+            ?14, ?15, ?16, ?17, ?18,
+            ?19, ?20, ?21, ?22, 'PENDING', ?3
+         )",
         params![
             sale_id,
             receipt,
             sold_at,
             method,
             cart.subtotal,
+            cart.discount_id,
+            cart.discount_name,
+            cart.discount_type,
+            cart.discount_value,
+            cart.discount_amount,
+            cart.tax_rate_percent,
+            cart.tax_amount,
             cart.total_amount,
             fmt_money(tendered),
             fmt_money(change_due),
+            fmt_money(paid),
+            fmt_money(on_credit),
+            fmt_money(on_credit),
             cashier,
             customer_name.trim(),
+            clean_phone,
             notes.trim(),
         ],
     )?;
 
     tx.execute(
         "INSERT INTO payments (sale_id, method, amount) VALUES (?1, ?2, ?3)",
-        params![sale_id, method, cart.total_amount],
+        params![sale_id, method, fmt_money(paid)],
     )?;
 
-    if !customer_name.trim().is_empty() {
+    if !customer_name.trim().is_empty() || !clean_phone.is_empty() {
         tx.execute(
-            "INSERT INTO customers (name, phone, created_at) VALUES (?1, '', datetime('now'))",
-            params![customer_name.trim()],
+            "INSERT INTO customers (name, phone, created_at) VALUES (?1, ?2, datetime('now'))",
+            params![customer_name.trim(), clean_phone],
         )?;
     }
 
     let mut sync_items = Vec::new();
+    let mut sale_record_items = Vec::new();
     for line in &cart.items {
         let cost: String = tx.query_row(
             "SELECT cost FROM variants WHERE id = ?1",
             params![line.variant_id],
             |row| row.get(0),
         )?;
+        let item_discount_id = cart.applied_discount.as_ref().and_then(|d| {
+            if d.variant_ids.is_empty() || d.variant_ids.iter().any(|vid| vid == &line.variant_id) {
+                Some(d.id.clone())
+            } else {
+                None
+            }
+        });
         tx.execute(
             "INSERT INTO sale_items (
                 sale_id, variant_id, sku, product_name, size, color,
-                quantity, unit_price, unit_cost, discount_amount, line_total
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                quantity, unit_price, unit_cost, discount_id, discount_amount, line_total
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 sale_id,
                 line.variant_id,
@@ -595,6 +877,7 @@ pub fn checkout(
                 line.quantity,
                 line.unit_price,
                 cost,
+                item_discount_id,
                 line.discount_amount,
                 line.line_total,
             ],
@@ -615,6 +898,20 @@ pub fn checkout(
             "unit_cost": cost,
             "reason": "SALE",
         }));
+        sale_record_items.push(serde_json::json!({
+            "variant": line.variant_id,
+            "quantity": line.quantity,
+            "unit_price": line.unit_price,
+            "unit_cost": cost,
+            "discount_amount": line.discount_amount,
+            "line_total": line.line_total,
+        }));
+    }
+
+    if let Some(ref d) = cart.applied_discount {
+        if d.one_shot {
+            tx.execute("UPDATE discounts SET is_active = 0 WHERE id = ?1", params![d.id])?;
+        }
     }
 
     let event_id = Uuid::new_v4().to_string();
@@ -629,39 +926,71 @@ pub fn checkout(
         } else {
             store_id.clone()
         };
+
+    let inline_discount = cart.applied_discount.as_ref().map(|d| {
+        serde_json::json!({
+            "id": d.id,
+            "name": d.name,
+            "discount_type": d.discount_type,
+            "value": d.value,
+            "source": d.source,
+            "one_shot": d.one_shot,
+            "is_active": !d.one_shot && d.is_active,
+            "created_by_id": cashier_user_id,
+            "created_by_username": if !username.is_empty() { username.clone() } else { d.created_by_name.clone() },
+            "customer_name": if !d.customer_name.is_empty() { d.customer_name.clone() } else { customer_name.trim().to_string() },
+            "customer_phone": if !d.customer_phone.is_empty() { d.customer_phone.clone() } else { clean_phone.clone() },
+            "variant_ids": d.variant_ids,
+        })
+    });
+
+    let mut sale_record = serde_json::json!({
+        "id": sale_id,
+        "store": store_ref,
+        "receipt_number": receipt,
+        "sold_at": sold_at,
+        "payment_method": method,
+        "status": "COMPLETED",
+        "subtotal": cart.subtotal,
+        "discount_id": cart.discount_id,
+        "discount_name": cart.discount_name,
+        "discount_type": cart.discount_type,
+        "discount_value": cart.discount_value,
+        "discount_amount": cart.discount_amount,
+        "tax_rate_percent": cart.tax_rate_percent,
+        "tax_amount": cart.tax_amount,
+        "total_amount": cart.total_amount,
+        "amount_paid": fmt_money(paid),
+        "amount_on_credit": fmt_money(on_credit),
+        "cashier_user_id": cashier_user_id,
+        "cashier_username": username,
+        "cashier_name": cashier,
+        "customer_name": customer_name.trim(),
+        "customer_phone": clean_phone,
+        "notes": notes.trim(),
+        "items": sale_record_items,
+    });
+    if let Some(d_obj) = inline_discount {
+        sale_record["discount"] = d_obj;
+    }
+
     let payload = serde_json::json!({
         "timestamp": sold_at,
         "sale_id": sale_id,
         "receipt_number": receipt,
         "payment_method": method,
         "customer_name": customer_name.trim(),
+        "customer_phone": clean_phone,
         "cashier_name": cashier,
         "subtotal": cart.subtotal,
+        "discount_amount": cart.discount_amount,
+        "tax_amount": cart.tax_amount,
         "total_amount": cart.total_amount,
+        "amount_paid": fmt_money(paid),
+        "amount_on_credit": fmt_money(on_credit),
         "store_id": store_ref,
         "items": sync_items,
-        "sale_record": {
-            "id": sale_id,
-            "store": store_ref,
-            "receipt_number": receipt,
-            "sold_at": sold_at,
-            "payment_method": method,
-            "status": "COMPLETED",
-            "subtotal": cart.subtotal,
-            "discount_amount": "0.00",
-            "tax_amount": "0.00",
-            "total_amount": cart.total_amount,
-            "cashier_name": cashier,
-            "customer_name": customer_name.trim(),
-            "notes": notes.trim(),
-            "items": cart.items.iter().map(|line| serde_json::json!({
-                "variant": line.variant_id,
-                "quantity": line.quantity,
-                "unit_price": line.unit_price,
-                "discount_amount": line.discount_amount,
-                "line_total": line.line_total,
-            })).collect::<Vec<_>>(),
-        }
+        "sale_record": sale_record,
     });
     tx.execute(
         "INSERT INTO pending_sync_events (event_id, event_type, payload_json, status, created_at)
@@ -669,6 +998,7 @@ pub fn checkout(
         params![event_id, payload.to_string()],
     )?;
     tx.execute("DELETE FROM cart_items", [])?;
+    set_setting(&tx, "active_discount_id", "")?;
     tx.commit()?;
 
     let _ = log_action(
@@ -678,22 +1008,152 @@ pub fn checkout(
             "sale_id": sale_id,
             "receipt_number": receipt,
             "total_amount": cart.total_amount,
+            "amount_paid": fmt_money(paid),
+            "amount_on_credit": fmt_money(on_credit),
             "payment_method": method,
         }),
     );
     get_sale_by_id(&db, &sale_id)
 }
 
+#[tauri::command]
+pub fn record_credit_payment(
+    state: State<DbState>,
+    sale_id: String,
+    amount: String,
+    notes: Option<String>,
+) -> PosResult<SaleRow> {
+    let pay_amt = round_money(parse_money(&amount));
+    if pay_amt <= 0.0 {
+        return Err(PosError::msg("Credit payment must be greater than zero."));
+    }
+    let db = conn(&state);
+    let tx = db.unchecked_transaction()?;
+    let (outstanding_str, paid_str, phone): (String, String, String) = tx
+        .query_row(
+            "SELECT amount_on_credit, amount_paid, customer_phone FROM sales WHERE id = ?1",
+            params![sale_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| PosError::msg("Sale not found on this terminal."))?;
+
+    let outstanding = parse_money(&outstanding_str);
+    if pay_amt > outstanding + 0.001 {
+        return Err(PosError::msg(format!(
+            "Payment {} exceeds remaining credit balance {}.",
+            fmt_money(pay_amt),
+            fmt_money(outstanding)
+        )));
+    }
+    let next_credit = round_money((outstanding - pay_amt).max(0.0));
+    let next_paid = round_money(parse_money(&paid_str) + pay_amt);
+
+    let cashier = get_setting(&tx, "cashier_name")?;
+    let username = get_setting(&tx, "username")?;
+    let received_by_id: Option<i64> = if !username.is_empty() {
+        tx.query_row(
+            "SELECT id FROM staff_users WHERE username = ?1 COLLATE NOCASE LIMIT 1",
+            params![username],
+            |r| r.get(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
+
+    let payment_id = Uuid::new_v4().to_string();
+    let received_at = now_iso();
+    let clean_notes = notes.unwrap_or_default().trim().to_string();
+
+    tx.execute(
+        "UPDATE sales SET amount_on_credit = ?1, amount_paid = ?2 WHERE id = ?3",
+        params![fmt_money(next_credit), fmt_money(next_paid), sale_id],
+    )?;
+    tx.execute(
+        "INSERT INTO credit_payments (id, sale_id, customer_phone, amount, cashier_name, notes, received_at, sync_status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'PENDING')",
+        params![
+            payment_id,
+            sale_id,
+            phone,
+            fmt_money(pay_amt),
+            cashier,
+            clean_notes,
+            received_at,
+        ],
+    )?;
+
+    let event_id = Uuid::new_v4().to_string();
+    let store_id = get_setting(&tx, "store_id")?;
+    let store_code = get_setting(&tx, "store_code")?;
+    let store_ref =
+        if crate::sync::is_storage_token(&store_id) && crate::sync::is_storage_token(&store_code) {
+            "storage".to_string()
+        } else if !store_code.is_empty() {
+            store_code
+        } else {
+            store_id
+        };
+
+    let payload = serde_json::json!({
+        "id": payment_id,
+        "sale_id": sale_id,
+        "customer_phone": phone,
+        "amount": fmt_money(pay_amt),
+        "received_by_id": received_by_id,
+        "received_by_username": username,
+        "cashier_name": cashier,
+        "notes": clean_notes,
+        "received_at": received_at,
+        "store_id": store_ref,
+    });
+    tx.execute(
+        "INSERT INTO pending_sync_events (event_id, event_type, payload_json, status, created_at)
+         VALUES (?1, 'CREDIT_PAYMENT', ?2, 'PENDING', datetime('now'))",
+        params![event_id, payload.to_string()],
+    )?;
+    tx.commit()?;
+    get_sale_by_id(&db, &sale_id)
+}
+
+fn load_credit_payments(db: &rusqlite::Connection, sale_id: &str) -> PosResult<Vec<CreditPaymentRow>> {
+    let mut stmt = db.prepare(
+        "SELECT id, sale_id, customer_phone, amount, cashier_name, notes, received_at, sync_status
+         FROM credit_payments WHERE sale_id = ?1 ORDER BY received_at DESC",
+    )?;
+    let rows = stmt.query_map(params![sale_id], |r| {
+        Ok(CreditPaymentRow {
+            id: r.get(0)?,
+            sale_id: r.get(1)?,
+            customer_phone: r.get(2)?,
+            amount: r.get(3)?,
+            cashier_name: r.get(4)?,
+            notes: r.get(5)?,
+            received_at: r.get(6)?,
+            sync_status: r.get(7)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
 fn get_sale_by_id(db: &rusqlite::Connection, sale_id: &str) -> PosResult<SaleRow> {
     let mut sale = db.query_row(
-        "SELECT id, receipt_number, sold_at, payment_method, status, subtotal, discount_amount,
-                tax_amount, total_amount, amount_tendered, change_due, cashier_name, customer_name,
-                notes, sync_status
+        "SELECT id, receipt_number, sold_at, payment_method, status, subtotal,
+                discount_id, discount_name, discount_type, discount_value, discount_amount,
+                tax_rate_percent, tax_amount, total_amount,
+                amount_tendered, change_due, amount_paid, amount_on_credit, credit_original_amount,
+                cashier_name, customer_name, customer_phone, notes, sync_status
          FROM sales WHERE id = ?1",
         params![sale_id],
         map_sale_header,
     )?;
     sale.items = load_sale_items(db, sale_id)?;
+    sale.credit_payments = load_credit_payments(db, sale_id)?;
     sale.item_count = sale.items.iter().map(|i| i.quantity).sum();
     Ok(sale)
 }
@@ -706,17 +1166,27 @@ fn map_sale_header(row: &rusqlite::Row<'_>) -> rusqlite::Result<SaleRow> {
         payment_method: row.get(3)?,
         status: row.get(4)?,
         subtotal: row.get(5)?,
-        discount_amount: row.get(6)?,
-        tax_amount: row.get(7)?,
-        total_amount: row.get(8)?,
-        amount_tendered: row.get(9)?,
-        change_due: row.get(10)?,
-        cashier_name: row.get(11)?,
-        customer_name: row.get(12)?,
-        notes: row.get(13)?,
-        sync_status: row.get(14)?,
+        discount_id: row.get(6)?,
+        discount_name: row.get(7)?,
+        discount_type: row.get(8)?,
+        discount_value: row.get(9)?,
+        discount_amount: row.get(10)?,
+        tax_rate_percent: row.get(11)?,
+        tax_amount: row.get(12)?,
+        total_amount: row.get(13)?,
+        amount_tendered: row.get(14)?,
+        change_due: row.get(15)?,
+        amount_paid: row.get(16)?,
+        amount_on_credit: row.get(17)?,
+        credit_original_amount: row.get(18)?,
+        cashier_name: row.get(19)?,
+        customer_name: row.get(20)?,
+        customer_phone: row.get(21)?,
+        notes: row.get(22)?,
+        sync_status: row.get(23)?,
         item_count: 0,
         items: Vec::new(),
+        credit_payments: Vec::new(),
     })
 }
 
@@ -753,9 +1223,11 @@ fn load_sale_items(db: &rusqlite::Connection, sale_id: &str) -> PosResult<Vec<Sa
 pub fn list_sales(state: State<DbState>) -> PosResult<Vec<SaleRow>> {
     let db = conn(&state);
     let mut stmt = db.prepare(
-        "SELECT id, receipt_number, sold_at, payment_method, status, subtotal, discount_amount,
-                tax_amount, total_amount, amount_tendered, change_due, cashier_name, customer_name,
-                notes, sync_status
+        "SELECT id, receipt_number, sold_at, payment_method, status, subtotal,
+                discount_id, discount_name, discount_type, discount_value, discount_amount,
+                tax_rate_percent, tax_amount, total_amount,
+                amount_tendered, change_due, amount_paid, amount_on_credit, credit_original_amount,
+                cashier_name, customer_name, customer_phone, notes, sync_status
          FROM sales ORDER BY sold_at DESC LIMIT 100",
     )?;
     let rows = stmt.query_map([], map_sale_header)?;
@@ -763,6 +1235,7 @@ pub fn list_sales(state: State<DbState>) -> PosResult<Vec<SaleRow>> {
     for row in rows {
         let mut sale = row?;
         sale.items = load_sale_items(&db, &sale.id)?;
+        sale.credit_payments = load_credit_payments(&db, &sale.id)?;
         sale.item_count = sale.items.iter().map(|i| i.quantity).sum();
         sales.push(sale);
     }
@@ -773,6 +1246,100 @@ pub fn list_sales(state: State<DbState>) -> PosResult<Vec<SaleRow>> {
 pub fn get_sale(state: State<DbState>, sale_id: String) -> PosResult<SaleRow> {
     let db = conn(&state);
     get_sale_by_id(&db, &sale_id)
+}
+
+#[tauri::command]
+pub fn list_generated_barcodes(state: State<DbState>) -> PosResult<Vec<PrintableBarcode>> {
+    let db = conn(&state);
+    let mut stmt = db.prepare(
+        "SELECT v.id, p.name, v.sku, v.barcode, v.size, v.color, v.price
+         FROM variants v
+         JOIN products p ON p.id = v.product_id
+         WHERE v.barcode_source = 'GENERATED'
+           AND v.barcode_status = 'GENERATED'
+           AND v.barcode IS NOT NULL
+           AND trim(v.barcode) != ''
+         ORDER BY p.name, v.sku",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(PrintableBarcode {
+            id: row.get(0)?,
+            product_name: row.get(1)?,
+            sku: row.get(2)?,
+            barcode: row.get(3)?,
+            size: row.get(4)?,
+            color: row.get(5)?,
+            price: row.get(6)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn confirm_barcodes_printed(state: State<DbState>, variant_ids: Vec<String>) -> PosResult<i64> {
+    if variant_ids.is_empty() {
+        return Err(PosError::msg("Select generated barcodes to confirm."));
+    }
+    let db = conn(&state);
+    let printed_at = now_iso();
+    let mut changed: Vec<String> = Vec::new();
+    for id in &variant_ids {
+        let updated = db.execute(
+            "UPDATE variants
+             SET barcode_status = 'PRINTED', printed_at = ?2
+             WHERE id = ?1 AND barcode_source = 'GENERATED' AND barcode_status = 'GENERATED'",
+            params![id, printed_at],
+        )?;
+        if updated > 0 {
+            changed.push(id.clone());
+        }
+    }
+    if changed.is_empty() {
+        return Ok(0);
+    }
+    let event_id = Uuid::new_v4().to_string();
+    let payload = serde_json::json!({
+        "variant_ids": changed,
+        "printed_at": printed_at,
+    });
+    db.execute(
+        "INSERT INTO pending_sync_events (event_id, event_type, payload_json, status, created_at)
+         VALUES (?1, 'BARCODE_PRINTED', ?2, 'PENDING', datetime('now'))",
+        params![event_id, payload.to_string()],
+    )?;
+    Ok(changed.len() as i64)
+}
+
+#[tauri::command]
+pub fn qz_certificate(state: State<DbState>) -> PosResult<String> {
+    let db = conn(&state);
+    let api_url = get_setting(&db, "api_url")?;
+    let token = get_setting(&db, "auth_token")?;
+    drop(db);
+    sync::qz_certificate(&api_url, &token)
+}
+
+#[tauri::command]
+pub fn qz_sign(state: State<DbState>, request: String) -> PosResult<String> {
+    let db = conn(&state);
+    let api_url = get_setting(&db, "api_url")?;
+    let token = get_setting(&db, "auth_token")?;
+    drop(db);
+    sync::qz_sign(&api_url, &token, &request)
+}
+
+#[tauri::command]
+pub fn install_qz_certificate(state: State<DbState>) -> PosResult<String> {
+    let db = conn(&state);
+    let api_url = get_setting(&db, "api_url")?;
+    let token = get_setting(&db, "auth_token")?;
+    drop(db);
+    let certificate = sync::qz_certificate(&api_url, &token)?;
+    crate::qz_install::install_certificate(&certificate)
 }
 
 #[tauri::command]
@@ -854,4 +1421,107 @@ pub async fn export_sync_status(
 #[tauri::command]
 pub fn import_server_events(server_events_json: String, app: AppHandle) -> PosResult<String> {
     background_sync::import_server_events_json(&app, &server_events_json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{compute_discount_for_lines, load_cart};
+    use crate::models::{CartLine, DiscountRow};
+    use rusqlite::Connection;
+
+    fn setup_mem_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../migrations/001_init.sql"))
+            .unwrap();
+        conn.execute_batch(include_str!("../migrations/008_tax_discount_credit.sql"))
+            .unwrap();
+        conn.execute(
+            "INSERT INTO products (id, name, style_code, category_name) VALUES ('p1', 'Jacket', 'JKT', 'Outerwear')",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO variants (id, product_id, sku, size, color, price, cost) VALUES
+                ('v1', 'p1', 'SKU-1', 'M', 'Black', '100.00', '50.00'),
+                ('v2', 'p1', 'SKU-2', 'L', 'Navy', '50.00', '20.00')",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO store_inventory (variant_id, quantity_on_hand) VALUES ('v1', 10), ('v2', 10)",
+            [],
+        ).unwrap();
+        conn
+    }
+
+    #[test]
+    fn cart_computes_discount_then_tax() {
+        let conn = setup_mem_db();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('tax_rate_percent', '15'), ('active_discount_id', 'd1')",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO discounts (id, name, discount_type, value, is_active, source, one_shot, variant_ids_json)
+             VALUES ('d1', 'Promo 20%', 'PERCENT', '20.00', 1, 'ADMIN', 0, '[]')",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO cart_items (variant_id, quantity, unit_price, discount_amount) VALUES ('v1', 1, '100.00', '0.00')",
+            [],
+        ).unwrap();
+
+        let snap = load_cart(&conn).unwrap();
+        assert_eq!(snap.subtotal, "100.00");
+        assert_eq!(snap.discount_amount, "20.00");
+        // Taxable = 80.00; 15% tax = 12.00; total = 92.00
+        assert_eq!(snap.tax_amount, "12.00");
+        assert_eq!(snap.total_amount, "92.00");
+        assert!(snap.is_discounted);
+    }
+
+    #[test]
+    fn variant_scoped_discount_only_discounts_matching_lines() {
+        let items = vec![
+            CartLine {
+                variant_id: "v1".into(),
+                product_name: "Jacket".into(),
+                sku: "SKU-1".into(),
+                barcode: None,
+                size: "M".into(),
+                color: "Black".into(),
+                quantity: 1,
+                unit_price: "100.00".into(),
+                discount_amount: "0.00".into(),
+                line_total: "100.00".into(),
+                quantity_on_hand: 10,
+            },
+            CartLine {
+                variant_id: "v2".into(),
+                product_name: "Jacket".into(),
+                sku: "SKU-2".into(),
+                barcode: None,
+                size: "L".into(),
+                color: "Navy".into(),
+                quantity: 1,
+                unit_price: "50.00".into(),
+                discount_amount: "0.00".into(),
+                line_total: "50.00".into(),
+                quantity_on_hand: 10,
+            },
+        ];
+        let discount = DiscountRow {
+            id: "d2".into(),
+            name: "V2 10%".into(),
+            discount_type: "PERCENT".into(),
+            value: "10.00".into(),
+            is_active: true,
+            source: "POS_ADHOC".into(),
+            one_shot: true,
+            created_by_name: "cashier1".into(),
+            customer_name: "".into(),
+            customer_phone: "".into(),
+            variant_ids: vec!["v2".into()],
+        };
+        let disc = compute_discount_for_lines(&items, &discount);
+        assert_eq!(format!("{disc:.2}"), "5.00");
+    }
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import formatMoney from '../utils/formatMoney.js';
+import { truncateLabel } from '../utils/truncateLabel.js';
 
 function VariantPicker({ product, onAdd }) {
   const [quantities, setQuantities] = useState({});
@@ -23,8 +24,8 @@ function VariantPicker({ product, onAdd }) {
                 <span className="font-label-md">{variant.size} / {variant.color}</span>
                 <span className="font-mono text-on-surface">{formatMoney(variant.price)}</span>
               </div>
-              <div className="mt-1 font-label-sm font-mono text-outline">
-                {variant.sku} · {out ? 'Out of stock' : `${variant.quantityOnHand} available`}
+              <div className="mt-1 font-label-sm font-mono text-outline" title={product.name}>
+                {truncateLabel(product.name)} · {variant.sku} · {out ? 'Out of stock' : `${variant.quantityOnHand} available`}
               </div>
               <div className="mt-3 flex gap-2">
                 <input
@@ -56,6 +57,143 @@ function VariantPicker({ product, onAdd }) {
   );
 }
 
+function AdhocDiscountForm({ cartItems, onCreate, onCancel }) {
+  const [name, setName] = useState('');
+  const [discountType, setDiscountType] = useState('PERCENT');
+  const [value, setValue] = useState('');
+  const [oneShot, setOneShot] = useState(true);
+  const [scopeAll, setScopeAll] = useState(true);
+  const [selectedVariantIds, setSelectedVariantIds] = useState([]);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [error, setError] = useState('');
+
+  function toggleVariant(variantId) {
+    setSelectedVariantIds((prev) =>
+      prev.includes(variantId) ? prev.filter((id) => id !== variantId) : [...prev, variantId],
+    );
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setError('');
+    const cleanName = name.trim();
+    const numVal = Number(value);
+    if (!cleanName) {
+      setError('Name is required.');
+      return;
+    }
+    if (Number.isNaN(numVal) || numVal <= 0) {
+      setError('Value must be positive.');
+      return;
+    }
+    if (discountType === 'PERCENT' && numVal > 100) {
+      setError('Percent cannot exceed 100%.');
+      return;
+    }
+    if (!scopeAll && selectedVariantIds.length === 0) {
+      setError('Select at least one cart SKU or choose whole cart.');
+      return;
+    }
+    try {
+      await onCreate({
+        name: cleanName,
+        discountType,
+        value: String(numVal),
+        oneShot,
+        variantIds: scopeAll ? [] : selectedVariantIds,
+        customerName: customerName.trim() || null,
+        customerPhone: customerPhone.trim() || null,
+      });
+      onCancel();
+    } catch (err) {
+      setError(err?.message || 'Could not apply ad-hoc discount.');
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-2 p-2.5 rounded-lg bg-surface-container-low border border-outline-variant/30 space-y-2 text-xs">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-on-surface">New Spot Discount</span>
+        <button type="button" onClick={onCancel} className="text-outline hover:text-error">Cancel</button>
+      </div>
+      {error && <p className="text-error">{error}</p>}
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Reason / name (e.g. Loyalty 10%)"
+        className="w-full h-8 px-2 rounded bg-surface-container-lowest border border-outline-variant/30"
+      />
+      <div className="grid grid-cols-2 gap-1.5">
+        <select
+          value={discountType}
+          onChange={(e) => setDiscountType(e.target.value)}
+          className="h-8 px-2 rounded bg-surface-container-lowest border border-outline-variant/30"
+        >
+          <option value="PERCENT">Percent (%)</option>
+          <option value="AMOUNT">Fixed ($)</option>
+        </select>
+        <input
+          type="number"
+          min="0.01"
+          max={discountType === 'PERCENT' ? '100' : undefined}
+          step="0.01"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="Value"
+          className="h-8 px-2 rounded bg-surface-container-lowest border border-outline-variant/30 font-mono"
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <input
+          value={customerName}
+          onChange={(e) => setCustomerName(e.target.value)}
+          placeholder="Customer name (opt.)"
+          className="h-8 px-2 rounded bg-surface-container-lowest border border-outline-variant/30"
+        />
+        <input
+          value={customerPhone}
+          onChange={(e) => setCustomerPhone(e.target.value)}
+          placeholder="Customer phone (opt.)"
+          className="h-8 px-2 rounded bg-surface-container-lowest border border-outline-variant/30 font-mono"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+          <input type="checkbox" checked={oneShot} onChange={(e) => setOneShot(e.target.checked)} />
+          <span>One-time sale only</span>
+        </label>
+        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+          <input type="checkbox" checked={scopeAll} onChange={(e) => setScopeAll(e.target.checked)} />
+          <span>Whole cart</span>
+        </label>
+      </div>
+      {!scopeAll && cartItems.length > 0 && (
+        <div className="flex flex-wrap gap-1 pt-0.5">
+          {cartItems.map((line) => {
+            const active = selectedVariantIds.includes(line.variantId);
+            return (
+              <button
+                key={line.variantId}
+                type="button"
+                onClick={() => toggleVariant(line.variantId)}
+                className={`px-1.5 py-0.5 rounded font-mono text-[10px] border ${
+                  active ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-lowest border-outline-variant/40'
+                }`}
+              >
+                {line.sku}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <button type="submit" className="w-full h-8 rounded bg-primary text-on-primary font-semibold">
+        Create &amp; Apply Discount
+      </button>
+    </form>
+  );
+}
+
 export default function CheckoutView({
   query,
   scanRef,
@@ -63,14 +201,19 @@ export default function CheckoutView({
   selectedProductId,
   setSelectedProductId,
   cart,
+  discounts,
   onQuery,
   onScan,
   onAdd,
   onQty,
   onRemove,
   onClear,
+  onApplyDiscount,
+  onCreateAdhocDiscount,
   onPay,
 }) {
+  const [showAdhocForm, setShowAdhocForm] = useState(false);
+
   return (
     <div className="grid grid-cols-1 xl:grid-cols-5 gap-space-md">
       <section className="xl:col-span-3 space-y-space-md">
@@ -91,7 +234,7 @@ export default function CheckoutView({
               className="w-full h-12 pl-11 pr-3 bg-surface-container-low rounded-lg font-body-lg text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/40"
             />
           </div>
-      </form>
+        </form>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-space-sm">
           {(products || []).map((product) => {
@@ -134,7 +277,7 @@ export default function CheckoutView({
         )}
       </section>
 
-      <aside className="xl:col-span-2 bg-surface-container-lowest rounded-xl border border-outline-variant/30 shadow-sm flex flex-col min-h-[520px]">
+      <aside className="xl:col-span-2 bg-surface-container-lowest rounded-xl border border-outline-variant/30 shadow-sm flex flex-col min-h-[540px]">
         <div className="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
           <div>
             <h2 className="font-headline-sm text-on-surface">Cart</h2>
@@ -144,12 +287,15 @@ export default function CheckoutView({
             Clear
           </button>
         </div>
+
         <div className="flex-1 overflow-y-auto p-space-md space-y-2">
           {(cart?.items || []).map((line) => (
             <div key={line.variantId} className="border border-outline-variant/30 rounded-lg p-space-sm">
               <div className="flex justify-between gap-2">
                 <div>
-                  <div className="font-headline-sm text-[14px]">{line.productName}</div>
+                  <div className="font-headline-sm text-[14px]" title={line.productName}>
+                    {truncateLabel(line.productName)}
+                  </div>
                   <div className="font-label-sm text-[10px] text-outline font-mono">
                     {line.sku} · {line.size}/{line.color}
                   </div>
@@ -184,12 +330,71 @@ export default function CheckoutView({
             <p className="text-on-surface-variant text-center py-12">Scan a barcode to start a sale.</p>
           )}
         </div>
-        <div className="p-space-md border-t border-outline-variant/30 space-y-2">
-          <div className="flex justify-between font-body-md">
+
+        {/* Discounts Picker & Ad-Hoc Creator */}
+        {cart?.items?.length > 0 && (
+          <div className="px-space-md py-2 border-t border-outline-variant/20 bg-surface-container-low/30 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-label-sm text-[11px] uppercase tracking-wider text-outline font-semibold">Discount</span>
+              <button
+                type="button"
+                onClick={() => setShowAdhocForm((v) => !v)}
+                className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+              >
+                {showAdhocForm ? 'Close' : '+ Spot Discount'}
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <select
+                value={cart?.discountId || ''}
+                onChange={(e) => onApplyDiscount(e.target.value || null)}
+                className="flex-1 h-8 px-2 rounded-lg bg-surface-container-lowest border border-outline-variant/30 text-xs"
+              >
+                <option value="">No discount</option>
+                {(discounts || []).map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.discountType === 'PERCENT' ? `${d.value}%` : formatMoney(d.value)})
+                    {d.variantIds?.length ? ` · ${d.variantIds.length} SKU` : ''}
+                  </option>
+                ))}
+              </select>
+              {cart?.discountId && (
+                <button
+                  type="button"
+                  onClick={() => onApplyDiscount(null)}
+                  className="h-8 px-2 rounded bg-surface-container text-xs hover:text-error"
+                  title="Remove discount"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+            {showAdhocForm && (
+              <AdhocDiscountForm
+                cartItems={cart?.items || []}
+                onCreate={onCreateAdhocDiscount}
+                onCancel={() => setShowAdhocForm(false)}
+              />
+            )}
+          </div>
+        )}
+
+        <div className="p-space-md border-t border-outline-variant/30 space-y-1.5">
+          <div className="flex justify-between text-sm">
             <span>Subtotal</span>
             <span className="font-mono">{formatMoney(cart?.subtotal)}</span>
           </div>
-          <div className="flex justify-between font-headline-sm">
+          {(Number(cart?.discountAmount || 0) > 0 || cart?.isDiscounted) && (
+            <div className="flex justify-between text-sm text-amber-800">
+              <span>Discount{cart?.discountName ? ` (${cart.discountName})` : ''}</span>
+              <span className="font-mono">-{formatMoney(cart?.discountAmount)}</span>
+            </div>
+          )}
+          <div className="flex justify-between text-sm text-on-surface-variant">
+            <span>Tax ({Number(cart?.taxRatePercent || 0)}%)</span>
+            <span className="font-mono">{formatMoney(cart?.taxAmount)}</span>
+          </div>
+          <div className="flex justify-between font-headline-sm pt-1.5 border-t border-outline-variant/20">
             <span>Total</span>
             <span className="font-mono">{formatMoney(cart?.totalAmount)}</span>
           </div>
@@ -197,7 +402,7 @@ export default function CheckoutView({
             type="button"
             disabled={!cart?.items?.length}
             onClick={onPay}
-            className="w-full h-11 rounded-lg bg-primary text-on-primary font-headline-sm disabled:opacity-40"
+            className="w-full h-11 mt-2 rounded-lg bg-primary text-on-primary font-headline-sm disabled:opacity-40"
           >
             Pay {formatMoney(cart?.totalAmount)}
           </button>

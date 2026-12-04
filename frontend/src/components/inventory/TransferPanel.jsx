@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import VariantIdentity from '../catalog/VariantIdentity';
 
 const STORAGE = { id: 'storage', name: 'Central storage' };
 
@@ -14,7 +15,7 @@ export default function TransferPanel({
   onSubmit,
 }) {
   const [toStore, setToStore] = useState('');
-  const [selectedVariant, setSelectedVariant] = useState('');
+  const [itemSearch, setItemSearch] = useState('');
   const [lines, setLines] = useState([]);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
@@ -32,9 +33,22 @@ export default function TransferPanel({
         name: record.name || variant?.product_name || 'Product',
         size: record.size || variant?.size || '',
         color: record.color || variant?.color || '',
+        barcode: record.barcode || variant?.barcode || '',
         available: Number(record.quantity),
       };
     }).sort((a, b) => a.sku.localeCompare(b.sku)),[sourceInventory, sourceStore, variants]);
+
+  const filteredItems = useMemo(() => {
+    const query = itemSearch.trim().toLowerCase();
+    if (!query) return availableItems;
+    return availableItems.filter((item) => [
+      item.sku,
+      item.name,
+      item.size,
+      item.color,
+      item.barcode,
+    ].join(' ').toLowerCase().includes(query));
+  }, [availableItems, itemSearch]);
 
   function changeSource(value) {
     onSourceStoreChange(value);
@@ -43,8 +57,7 @@ export default function TransferPanel({
     setError('');
   }
 
-  function addItem() {
-    const item = availableItems.find((candidate) => candidate.id === selectedVariant);
+  function addItem(item) {
     if (!item) return;
     setLines((current) => {
       const existing = current.find((line) => line.variantId === item.id);
@@ -55,7 +68,6 @@ export default function TransferPanel({
       }
       return [...current, { ...item, variantId: item.id, quantity: 1 }];
     });
-    setSelectedVariant('');
     setError('');
   }
 
@@ -102,12 +114,15 @@ export default function TransferPanel({
       setConfirming(false);
     }
   }
+
+  const optionDetail = (item) => `${item.size || '—'} / ${item.color || '—'} · ${item.available} available`;
+
   return (
     <section className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-space-md shadow-sm sm:p-space-lg">
       <div className="mb-4">
         <h2 className="font-headline-md text-on-surface">Store-to-store transfer</h2>
         <p className="mt-1 text-sm text-on-surface-variant">
-          Choose locations, add items, review available stock, then confirm the transfer.
+          Choose locations, search for SKUs, review available stock, then confirm the transfer.
         </p>
       </div>
       {error && <p role="alert" className="mb-3 rounded-lg bg-error-container p-3 text-sm text-on-error-container">{error}</p>}
@@ -133,30 +148,43 @@ export default function TransferPanel({
         </label>
       </div>
 
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <label className="sr-only" htmlFor="transfer-item">Item to add</label>
-        <select
-          id="transfer-item"
-          value={selectedVariant}
-          onChange={(event) => setSelectedVariant(event.target.value)}
-          disabled={isLoading || !availableItems.length}
-          className="h-10 min-w-0 flex-1 rounded-lg border border-outline-variant/50 bg-white px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
-        >
-          <option value="">{isLoading ? 'Loading source stock…' : 'Select an item with available stock'}</option>
-          {availableItems.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.sku} · {item.name} · {item.available} available
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={addItem}
-          disabled={!selectedVariant}
-          className="h-10 rounded-lg bg-primary px-4 font-semibold text-on-primary hover:bg-primary-container disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
-        >
-          Add item
-        </button>
+      <div className="mt-4">
+        <label className="flex flex-col gap-1 text-sm font-semibold text-on-surface" htmlFor="transfer-item-search">
+          Find a variant
+          <input
+            id="transfer-item-search"
+            type="search"
+            value={itemSearch}
+            onChange={(event) => setItemSearch(event.target.value)}
+            placeholder="Search SKU, product, size, color, barcode"
+            disabled={isLoading || !availableItems.length}
+            className="h-10 rounded-lg border border-outline-variant/50 bg-white px-3 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
+          />
+        </label>
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-outline-variant/30">
+          {isLoading ? (
+            <p className="p-3 text-sm text-on-surface-variant">Loading source stock…</p>
+          ) : !availableItems.length ? (
+            <p className="p-3 text-sm text-on-surface-variant">No stock at this location.</p>
+          ) : !filteredItems.length ? (
+            <p className="p-3 text-sm text-on-surface-variant">No variants match that search.</p>
+          ) : (
+            <ul className="divide-y divide-outline-variant/20">
+              {filteredItems.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => addItem(item)}
+                    className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-surface-container-low"
+                  >
+                    <VariantIdentity name={item.name} sku={item.sku} detail={optionDetail(item)} compact />
+                    <span className="shrink-0 text-xs font-semibold text-primary">Add</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
 
       <div className="mt-3 overflow-x-auto rounded-lg border border-outline-variant/30">
@@ -167,7 +195,9 @@ export default function TransferPanel({
           <tbody className="divide-y divide-outline-variant/20">
             {lines.map((line) => (
               <tr key={line.variantId}>
-                <td className="px-3 py-2"><span className="font-mono font-bold">{line.sku}</span><span className="block text-xs text-on-surface-variant">{line.name} · {line.size || '—'} / {line.color || '—'}</span></td>
+                <td className="px-3 py-2">
+                  <VariantIdentity name={line.name} sku={line.sku} detail={`${line.size || '—'} / ${line.color || '—'}`} compact />
+                </td>
                 <td className="px-3 py-2 text-right font-mono">{line.available}</td>
                 <td className="px-3 py-2">
                   <input
@@ -219,7 +249,12 @@ export default function TransferPanel({
             <h3 id="transfer-confirm-title" className="font-headline-md">Confirm stock transfer</h3>
             <p className="mt-2 text-sm text-on-surface-variant">{sourceLabel} → {targetLabel}</p>
             <ul className="mt-3 max-h-48 space-y-2 overflow-auto text-sm">
-              {lines.map((line) => <li key={line.variantId} className="flex justify-between gap-3"><span>{line.sku} · {line.name}</span><span className="font-mono font-bold">{line.quantity} / {line.available}</span></li>)}
+              {lines.map((line) => (
+                <li key={line.variantId} className="flex justify-between gap-3">
+                  <VariantIdentity name={line.name} sku={line.sku} compact />
+                  <span className="font-mono font-bold shrink-0">{line.quantity} / {line.available}</span>
+                </li>
+              ))}
             </ul>
             <p className="mt-3 text-xs text-on-surface-variant">Each item is submitted separately using the existing transfer endpoint. If one request fails, completed items will be reported.</p>
             <div className="mt-5 flex justify-end gap-2">

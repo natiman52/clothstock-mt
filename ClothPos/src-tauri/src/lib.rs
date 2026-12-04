@@ -4,6 +4,7 @@ mod db;
 mod error;
 mod models;
 mod onboarding;
+mod qz_install;
 mod sync;
 
 use rusqlite::Connection;
@@ -47,9 +48,18 @@ pub fn run() {
             commands::cart_update_qty,
             commands::cart_remove,
             commands::cart_clear,
+            commands::list_discounts,
+            commands::cart_apply_discount,
+            commands::cart_create_adhoc_discount,
             commands::checkout,
             commands::list_sales,
             commands::get_sale,
+            commands::list_generated_barcodes,
+            commands::confirm_barcodes_printed,
+            commands::qz_certificate,
+            commands::qz_sign,
+            commands::install_qz_certificate,
+            commands::record_credit_payment,
             commands::get_sync_status,
             commands::sync_now,
             commands::export_sync_status,

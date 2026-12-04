@@ -1,5 +1,5 @@
 /**
- * UserDetailPage – /staff/:userId
+ * UserDetailPage – /backend/staff/:userId
  *
  * Tabs:
  *   Profile   – identity, role, email, status, timestamps
@@ -13,7 +13,9 @@ import { useAuth } from '../context';
 import apiClient from '../api/client';
 import { changePassword } from '../api/auth';
 import { setToken } from '../utils/token';
+import VariantIdentity from '../components/catalog/VariantIdentity';
 import { formatApiError } from '../utils/apiError';
+import formatMoney from '../utils/formatMoney';
 
 const TABS = ['Profile', 'Activity', 'Ledger'];
 
@@ -33,9 +35,7 @@ function LedgerEntryRow({ entry }) {
       <div className="flex items-center gap-3">
         <span className={`material-symbols-outlined ${meta.color} text-[20px] shrink-0`}>{meta.icon}</span>
         <div className="flex flex-col min-w-0">
-          <span className="font-body-md font-semibold text-on-surface truncate">
-            {entry.variant_sku || '—'}
-          </span>
+          <VariantIdentity name={entry.product_name} sku={entry.variant_sku || '—'} compact />
           <span className="font-label-sm text-[10px] text-outline font-mono">
             {entry.store_name || 'Central Storage'} • {entry.sync_source || '—'} •{' '}
             {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '—'}
@@ -45,7 +45,7 @@ function LedgerEntryRow({ entry }) {
       <div className="flex items-center gap-4 shrink-0">
         {(entry.unit_price != null) && (
           <div className="flex flex-col text-right">
-            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">@ ${Number(entry.unit_price).toFixed(2)}</span>
+            <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">@ {formatMoney(entry.unit_price)}</span>
           </div>
         )}
         <div className="flex flex-col text-right">
@@ -183,7 +183,7 @@ export default function UserDetailPage() {
         <div className="text-center space-y-3">
           <span className="material-symbols-outlined text-[48px] text-error block">person_off</span>
           <p className="font-body-md text-on-surface-variant">User not found or access denied.</p>
-          <button onClick={() => navigate('/staff')} className="text-primary underline font-label-sm">← Back to Staff</button>
+          <button onClick={() => navigate('/backend/staff')} className="text-primary underline font-label-sm">← Back to Staff</button>
         </div>
       </main>
     );
@@ -193,7 +193,7 @@ export default function UserDetailPage() {
     <main className="flex-1 p-3 sm:p-space-lg max-w-5xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
-        <Link to="/staff" className="hover:text-primary transition-colors flex items-center gap-1">
+        <Link to="/backend/staff" className="hover:text-primary transition-colors flex items-center gap-1">
           <span className="material-symbols-outlined text-[14px]">group</span>Staff
         </Link>
         <span className="material-symbols-outlined text-[14px]">chevron_right</span>

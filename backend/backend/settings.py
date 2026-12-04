@@ -115,6 +115,17 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 AUTH_USER_MODEL = "user.User"
+BARCODE_LOOKUP_API_KEY = os.getenv('BARCODE_LOOKUP_API_KEY', '')
+BARCODE_LOOKUP_TIMEOUT = float(os.getenv('BARCODE_LOOKUP_TIMEOUT', '4'))
+QZ_CERT_PATH = os.getenv(
+    'QZ_CERT_PATH',
+    str(BASE_DIR / 'certs' / 'qz' / 'digital-certificate.pem'),
+)
+QZ_KEY_PATH = os.getenv(
+    'QZ_KEY_PATH',
+    str(BASE_DIR / 'certs' / 'qz' / 'privateKey.pfx'),
+)
+QZ_KEY_PASSWORD = os.getenv('QZ_KEY_PASSWORD', '')
 ROOT_URLCONF = 'backend.urls'
 
 TEMPLATES = [
@@ -193,6 +204,8 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static'] if (BASE_DIR / 'static').is_dir() else []
+MEDIA_URL = os.getenv('MEDIA_URL', '/media/')
+MEDIA_ROOT = Path(os.getenv('MEDIA_ROOT', str(BASE_DIR / 'media')))
 STORAGES = {
     'default': {
         'BACKEND': 'django.core.files.storage.FileSystemStorage',
@@ -205,3 +218,6 @@ STORAGES = {
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# All monetary amounts in the API and admin are Eritrean Nakfa.
+CURRENCY_CODE = 'ERN'

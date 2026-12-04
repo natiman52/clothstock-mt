@@ -149,3 +149,9 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@media print {
+  aside, header {
+    display: none !important;
+  }
+}

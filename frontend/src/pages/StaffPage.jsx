@@ -337,8 +337,8 @@ export default function StaffPage() {
                   </td>
                   <td className="py-3.5 px-space-md text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Link to={`/staff/${staff.id}`} className="p-1 rounded text-on-surface-variant hover:text-primary transition-colors" title="View Profile">
-                        <span className="material-symbols-outlined text-[18px]">person</span>
+                      <Link to={`/backend/staff/${staff.id}`} className="h-8 px-2 rounded text-xs font-semibold text-primary hover:underline" title="Edit staff">
+                        Edit
                       </Link>
                     </div>
                   </td>
@@ -393,8 +393,8 @@ export default function StaffPage() {
                     <span className={`w-1.5 h-1.5 rounded-full ${staff.status === 'Active' ? 'bg-[#10b981]' : 'bg-outline'}`} />
                     <span>{staff.status}</span>
                   </div>
-                  <Link to={`/staff/${staff.id}`} className="text-primary flex items-center gap-0.5 hover:underline">
-                    <span className="material-symbols-outlined text-[13px]">person</span>View
+                  <Link to={`/backend/staff/${staff.id}`} className="text-primary flex items-center gap-0.5 hover:underline">
+                    Edit
                   </Link>
                 </div>
               </div>

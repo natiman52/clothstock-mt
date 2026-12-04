@@ -76,7 +76,7 @@ pub fn start(app: AppHandle) {
 }
 
 pub async fn sync_now(app: &AppHandle, runtime: &SyncRuntime) -> PosResult<SyncResult> {
-    let (pushed, pulled) = push_pending(app, runtime).await?;
+    let (pushed, pulled, skipped_notices) = push_pending(app, runtime).await?;
     let last_applied_seq = {
         let state = app.state::<DbState>();
         let db = state.conn.lock().expect("database mutex poisoned");
@@ -87,11 +87,15 @@ pub async fn sync_now(app: &AppHandle, runtime: &SyncRuntime) -> PosResult<SyncR
         pushed,
         catalog_imported: 0,
         errors: Vec::new(),
+        skipped_notices,
         last_applied_seq,
     })
 }
 
-async fn push_pending(app: &AppHandle, runtime: &SyncRuntime) -> PosResult<(usize, usize)> {
+async fn push_pending(
+    app: &AppHandle,
+    runtime: &SyncRuntime,
+) -> PosResult<(usize, usize, Vec<String>)> {
     let _direction = runtime.push_lock.lock().await;
     runtime.active_workers.fetch_add(1, Ordering::Relaxed);
     emit_status(app, runtime);
@@ -106,10 +110,14 @@ async fn push_pending(app: &AppHandle, runtime: &SyncRuntime) -> PosResult<(usiz
     result
 }
 
-async fn push_pending_inner(app: &AppHandle, runtime: &SyncRuntime) -> PosResult<(usize, usize)> {
+async fn push_pending_inner(
+    app: &AppHandle,
+    runtime: &SyncRuntime,
+) -> PosResult<(usize, usize, Vec<String>)> {
     let (api_url, token, store_id, store_code, device_id, device_secret) =
         register_device(app, runtime).await?;
     refresh_categories_if_needed(app, runtime, &api_url, &token).await?;
+    refresh_finance_if_needed(app, runtime, &api_url, &token).await?;
 
     let export = {
         let state = app.state::<DbState>();
@@ -178,7 +186,8 @@ async fn push_pending_inner(app: &AppHandle, runtime: &SyncRuntime) -> PosResult
         );
     }
 
-    let acknowledged = apply_push_acknowledgements(app, &export, &acked_ids)?;
+    let (acknowledged, skipped_notices) =
+        apply_push_acknowledgements(app, &export, &acked_ids, &push_result)?;
     let mut cursor = {
         let state = app.state::<DbState>();
         let db = state.conn.lock().expect("database mutex poisoned");
@@ -234,7 +243,7 @@ async fn push_pending_inner(app: &AppHandle, runtime: &SyncRuntime) -> PosResult
     }
 
     report_sync_state(runtime, &api_url, &token, &device_id, cursor).await?;
-    Ok((acknowledged, pulled))
+    Ok((acknowledged, pulled, skipped_notices))
 }
 
 async fn refresh_categories_if_needed(
@@ -329,11 +338,130 @@ async fn refresh_categories_if_needed(
     Ok(())
 }
 
+async fn refresh_finance_if_needed(
+    app: &AppHandle,
+    runtime: &SyncRuntime,
+    api_url: &str,
+    token: &str,
+) -> PosResult<()> {
+    let needs_bootstrap = {
+        let state = app.state::<DbState>();
+        let db = state.conn.lock().expect("database mutex poisoned");
+        get_setting(&db, "finance_bootstrapped")? != "1"
+    };
+    if !needs_bootstrap {
+        return Ok(());
+    }
+
+    let base = api_url.trim_end_matches('/');
+    let settings_resp = runtime
+        .client
+        .get(format!("{base}/api/settings/"))
+        .headers(auth_headers(token)?)
+        .send()
+        .await?;
+    let settings_body = if settings_resp.status().is_success() {
+        settings_resp.json::<Value>().await.ok()
+    } else {
+        None
+    };
+
+    let mut discounts = Vec::new();
+    for page_number in 1..=20 {
+        let url = format!("{base}/api/discounts/?is_active=true&page={page_number}");
+        let resp = runtime
+            .client
+            .get(url)
+            .headers(auth_headers(token)?)
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            break;
+        }
+        let page: Value = resp.json().await?;
+        if let Some(results) = page.get("results").and_then(Value::as_array) {
+            discounts.extend(results.iter().cloned());
+            if page.get("next").is_none_or(Value::is_null) {
+                break;
+            }
+        } else if let Some(items) = page.as_array() {
+            discounts.extend(items.iter().cloned());
+            break;
+        } else {
+            break;
+        }
+    }
+
+    let state = app.state::<DbState>();
+    let mut db = state.conn.lock().expect("database mutex poisoned");
+    let tx = db.transaction()?;
+    if let Some(ref body) = settings_body {
+        sync::apply_settings_payload(&tx, body)?;
+    }
+    for d in &discounts {
+        sync::upsert_discount(&tx, d)?;
+    }
+    set_setting(&tx, "finance_bootstrapped", "1")?;
+    let cursor = parse_seq(&get_setting(&tx, "last_applied_seq")?)?;
+    tx.commit()?;
+
+    app.emit(
+        "sync://server-events",
+        ServerEventsReceived {
+            count: discounts.len() + usize::from(settings_body.is_some()),
+            last_applied_seq: cursor,
+        },
+    )
+    .ok();
+    Ok(())
+}
+
+fn apply_skipped_events(
+    tx: &rusqlite::Transaction<'_>,
+    document: &Value,
+) -> PosResult<Vec<String>> {
+    let mut notices = Vec::new();
+    let Some(skipped) = document.get("skipped_events").and_then(Value::as_array) else {
+        return Ok(notices);
+    };
+    for item in skipped {
+        let payment_id = item.get("payment_id").and_then(Value::as_str).unwrap_or("");
+        let sale_id = item.get("sale_id").and_then(Value::as_str).unwrap_or("");
+        let amount_paid = item.get("amount_paid").and_then(Value::as_str).unwrap_or("");
+        let amount_on_credit = item
+            .get("amount_on_credit")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let message = item
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("Skipped conflicting credit payment.");
+
+        if !payment_id.is_empty() {
+            tx.execute(
+                "UPDATE credit_payments SET sync_status = 'SKIPPED' WHERE id = ?1",
+                params![payment_id],
+            )?;
+        }
+        if !sale_id.is_empty() && !amount_paid.is_empty() && !amount_on_credit.is_empty() {
+            tx.execute(
+                "UPDATE sales SET amount_paid = ?1, amount_on_credit = ?2 WHERE id = ?3",
+                params![amount_paid, amount_on_credit, sale_id],
+            )?;
+        }
+        let _ = crate::db::log_action(tx, "CREDIT_PAYMENT_SKIPPED", item);
+        eprintln!("[sync] skipped payment reconciled: {message}");
+        notices.push(message.to_string());
+    }
+    Ok(notices)
+}
+
 fn apply_push_acknowledgements(
     app: &AppHandle,
     export: &Value,
     acknowledged_ids: &HashSet<String>,
-) -> PosResult<usize> {
+    push_result: &Value,
+) -> PosResult<(usize, Vec<String>)> {
     let state = app.state::<DbState>();
     let mut db = state.conn.lock().expect("database mutex poisoned");
     let tx = db.transaction()?;
@@ -351,13 +479,23 @@ fn apply_push_acknowledgements(
             params![event_id],
         )?;
         if let Some(sale_id) = event["payload"]["sale_id"].as_str() {
-            tx.execute(
-                "UPDATE sales SET sync_status = 'SYNCED' WHERE id = ?1",
-                params![sale_id],
-            )?;
+            if event["event_type"].as_str() == Some("CREDIT_PAYMENT") {
+                if let Some(payment_id) = event["payload"]["id"].as_str() {
+                    tx.execute(
+                        "UPDATE credit_payments SET sync_status = 'SYNCED' WHERE id = ?1",
+                        params![payment_id],
+                    )?;
+                }
+            } else {
+                tx.execute(
+                    "UPDATE sales SET sync_status = 'SYNCED' WHERE id = ?1",
+                    params![sale_id],
+                )?;
+            }
         }
         acknowledged += 1;
     }
+    let skipped_notices = apply_skipped_events(&tx, push_result)?;
     let batch_id = required_string(export, "batch_id")?;
     tx.execute(
         "UPDATE sync_export_batches SET applied_at = ?1 WHERE batch_id = ?2",
@@ -373,7 +511,17 @@ fn apply_push_acknowledgements(
         set_setting(&tx, "active_sync_export", "")?;
     }
     tx.commit()?;
-    Ok(acknowledged)
+    if !skipped_notices.is_empty() {
+        let cursor = parse_seq(&get_setting(&db, "last_applied_seq")?)?;
+        let _ = app.emit(
+            "sync://server-events",
+            ServerEventsReceived {
+                count: skipped_notices.len(),
+                last_applied_seq: cursor,
+            },
+        );
+    }
+    Ok((acknowledged, skipped_notices))
 }
 
 fn apply_server_event_page(
@@ -600,10 +748,19 @@ pub fn import_server_events_json(app: &AppHandle, source: &str) -> PosResult<Str
     let next_seq = current_seq.max(latest_seq);
     set_setting(&tx, "last_applied_seq", &next_seq.to_string())?;
     let acked = apply_acked_event_ids(&tx, &document)?;
+    let skipped_notices = apply_skipped_events(&tx, &document)?;
     tx.commit()?;
-    Ok(format!(
-        "Server events imported: {applied} applied, {acked} local sale(s) marked synced, cursor now {next_seq}.",
-    ))
+    if skipped_notices.is_empty() {
+        Ok(format!(
+            "Server events imported: {applied} applied, {acked} local sale(s) marked synced, cursor now {next_seq}.",
+        ))
+    } else {
+        Ok(format!(
+            "Server events imported: {applied} applied, {acked} marked synced, {} skipped ({}). Cursor now {next_seq}.",
+            skipped_notices.len(),
+            skipped_notices.join(" | "),
+        ))
+    }
 }
 
 fn apply_acked_event_ids(tx: &rusqlite::Transaction<'_>, document: &Value) -> PosResult<usize> {

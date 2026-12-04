@@ -1,18 +1,24 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from '../context';
 import apiClient from '../api/client';
+import formatMoney from '../utils/formatMoney';
 
 function money(value) {
-  const amount = Number(value || 0);
-  return amount.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+  return formatMoney(value);
 }
 
 export default function SalesPage() {
   const { activeStore } = useStore();
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [paymentFilter, setPaymentFilter] = useState('all');
+  const [creditFilter, setCreditFilter] = useState(() =>
+    searchParams.get('has_credit') === 'true' ? 'outstanding' : 'all',
+  );
+  const [discountedOnly, setDiscountedOnly] = useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['sales', activeStore, search],
@@ -23,11 +29,25 @@ export default function SalesPage() {
     },
   });
 
-  const sales = data?.results || (Array.isArray(data) ? data : []);
-  const filtered = useMemo(
-    () => sales.filter((sale) => statusFilter === 'all' || sale.status === statusFilter),
-    [sales, statusFilter],
-  );
+  const sales = useMemo(() => data?.results || (Array.isArray(data) ? data : []), [data]);
+  const filtered = useMemo(() => {
+    return sales.filter((sale) => {
+      if (statusFilter !== 'all' && sale.status !== statusFilter) return false;
+      if (paymentFilter !== 'all' && sale.payment_method !== paymentFilter) return false;
+      if (creditFilter === 'outstanding' && Number(sale.amount_on_credit || 0) <= 0) return false;
+      if (creditFilter === 'issued' && Number(sale.credit_original_amount || 0) <= 0) return false;
+      if (discountedOnly && !sale.is_discounted && Number(sale.discount_amount || 0) <= 0) return false;
+      return true;
+    });
+  }, [sales, statusFilter, paymentFilter, creditFilter, discountedOnly]);
+
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setPaymentFilter('all');
+    setCreditFilter('all');
+    setDiscountedOnly(false);
+  };
 
   return (
     <main className="flex-1 p-3 sm:p-space-lg max-w-7xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
@@ -35,68 +55,135 @@ export default function SalesPage() {
         <div>
           <p className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">Commerce</p>
           <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">Sales</h1>
-          <p className="font-body-md text-on-surface-variant mt-0.5">Receipts, line items, tender, and location for each completed sale.</p>
+          <p className="font-body-md text-on-surface-variant mt-0.5">
+            Receipts, line items, taxes, applied discounts, tender, and customer credit balances.
+          </p>
         </div>
         <button
           type="button"
           onClick={() => refetch()}
-          className="h-10 px-3 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface"
+          className="h-10 px-3 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface cursor-pointer"
         >
           Refresh
         </button>
       </div>
 
-      <div className="bg-surface-container-lowest p-space-sm sm:p-space-md rounded-xl shadow-sm flex flex-wrap gap-2">
+      <div className="bg-surface-container-lowest p-space-sm sm:p-space-md rounded-xl shadow-sm flex flex-wrap items-center gap-2">
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search receipt, cashier, customer..."
+          placeholder="Search receipt, cashier, customer name or phone..."
           className="h-10 flex-1 min-w-[200px] px-3 rounded-lg bg-surface-container-low"
         />
         <select
           value={statusFilter}
           onChange={(event) => setStatusFilter(event.target.value)}
-          className="h-10 px-3 rounded-lg bg-surface-container-low"
+          className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
           <option value="all">All statuses</option>
           <option value="COMPLETED">Completed</option>
           <option value="VOIDED">Voided</option>
           <option value="RETURNED">Returned</option>
         </select>
+        <select
+          value={paymentFilter}
+          onChange={(event) => setPaymentFilter(event.target.value)}
+          className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
+        >
+          <option value="all">All payments</option>
+          <option value="CASH">Cash</option>
+          <option value="CARD">Card</option>
+          <option value="MOBILE">Mobile Money</option>
+          <option value="CREDIT">Credit</option>
+          <option value="MIXED">Mixed</option>
+        </select>
+        <select
+          value={creditFilter}
+          onChange={(event) => setCreditFilter(event.target.value)}
+          className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
+        >
+          <option value="all">All credit states</option>
+          <option value="outstanding">Outstanding credit</option>
+          <option value="issued">Any credit issued</option>
+        </select>
+        <label className="inline-flex items-center gap-1.5 text-sm px-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={discountedOnly}
+            onChange={(e) => setDiscountedOnly(e.target.checked)}
+          />
+          <span>Discounted only</span>
+        </label>
+        {(search || statusFilter !== 'all' || paymentFilter !== 'all' || creditFilter !== 'all' || discountedOnly) && (
+          <button type="button" onClick={resetFilters} className="text-xs text-error font-semibold px-2 cursor-pointer">
+            Reset
+          </button>
+        )}
       </div>
 
       {isLoading && <p className="text-on-surface-variant">Loading sales…</p>}
       {isError && <p className="text-error">Could not load sales.</p>}
 
-      <div className="bg-surface-container-lowest rounded-xl overflow-hidden border border-outline-variant/30">
+      <div className="bg-surface-container-lowest rounded-xl overflow-x-auto border border-outline-variant/30">
         <table className="w-full text-left text-sm">
           <thead className="bg-surface-container-low text-on-surface-variant">
             <tr>
               <th className="p-3">Receipt</th>
               <th className="p-3">Sold</th>
+              <th className="p-3">Customer</th>
               <th className="p-3">Location</th>
-              <th className="p-3">Payment</th>
+              <th className="p-3">Discount</th>
+              <th className="p-3 text-right">Tax</th>
               <th className="p-3 text-right">Total</th>
+              <th className="p-3 text-right">On Credit</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((sale) => (
               <tr key={sale.id} className="border-t border-outline-variant/20 hover:bg-surface-container-low/60">
                 <td className="p-3">
-                  <Link to={`/sales/${sale.id}`} className="font-semibold text-primary">
+                  <Link to={`/backend/sales/${sale.id}`} className="font-semibold text-primary hover:underline">
                     {sale.receipt_number || sale.id}
                   </Link>
-                  <div className="text-[11px] text-on-surface-variant">{sale.item_count || sale.items?.length || 0} items · {sale.status}</div>
+                  <div className="text-[11px] text-on-surface-variant">
+                    {sale.item_count || sale.items?.length || 0} items · {sale.payment_method} · {sale.status}
+                  </div>
                 </td>
-                <td className="p-3">{sale.sold_at ? new Date(sale.sold_at).toLocaleString() : '—'}</td>
-                <td className="p-3">{sale.store_name || sale.store_code || 'Central storage'}</td>
-                <td className="p-3">{sale.payment_method}</td>
-                <td className="p-3 text-right font-mono">{money(sale.total_amount)}</td>
+                <td className="p-3 text-xs">{sale.sold_at ? new Date(sale.sold_at).toLocaleString() : '—'}</td>
+                <td className="p-3 text-xs">
+                  <div>{sale.customer_name || 'Walk-in'}</div>
+                  {sale.customer_phone && (
+                    <div className="font-mono text-[11px] text-outline">{sale.customer_phone}</div>
+                  )}
+                </td>
+                <td className="p-3 text-xs">{sale.store_name || sale.store_code || 'Central storage'}</td>
+                <td className="p-3 text-xs">
+                  {Number(sale.discount_amount) > 0 || sale.is_discounted ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-mono text-[11px]" title={sale.discount_name}>
+                      {sale.discount_name || 'Discount'} · -{money(sale.discount_amount)}
+                    </span>
+                  ) : '—'}
+                </td>
+                <td className="p-3 text-right font-mono text-xs">
+                  {Number(sale.tax_amount) > 0 ? (
+                    <span title={`${sale.tax_rate_percent || 0}%`}>{money(sale.tax_amount)}</span>
+                  ) : '—'}
+                </td>
+                <td className="p-3 text-right font-mono font-semibold">{money(sale.total_amount)}</td>
+                <td className="p-3 text-right font-mono">
+                  {Number(sale.amount_on_credit) > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded bg-error-container text-on-error-container text-[11px] font-bold">
+                      {money(sale.amount_on_credit)}
+                    </span>
+                  ) : Number(sale.credit_original_amount) > 0 ? (
+                    <span className="text-[11px] text-[#047857] font-semibold">Paid</span>
+                  ) : '—'}
+                </td>
               </tr>
             ))}
             {!isLoading && filtered.length === 0 && (
               <tr>
-                <td colSpan="5" className="p-6 text-center text-on-surface-variant">No sales found for this location.</td>
+                <td colSpan="8" className="p-6 text-center text-on-surface-variant">No sales found matching filters.</td>
               </tr>
             )}
           </tbody>

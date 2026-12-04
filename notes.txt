@@ -1,9 +1,25 @@
 
 ### less prority
-1) make sure the date system in dashboard works (done)
-
+1) create a conflict resolution for credit payments for instance if the person pays to the retailer put the POS didnt update then the owner goes 
+	online and saves credit change i dont want two credit pays to exists.this can be acomplished by first checking if a credit is payed in sync and if its to jump it
+2) need a customer page so owner can see who it was who bought in credit and such
+3) add a max button in sale credit payment
+4) IN discount dont show variants unless searched for. (manual)
 ### more Important
-1) in Stock overview needs attention should show all needed attention as well as units should show all
-2) give a way to deactivate catagories
-3) allow pos to sign in without store so that should connect to main storage. (be carefull as the tauri code is not optimized and could break)
-4) try to optimize and improve the tauri code
+1) i need to make variants creation easy (done)
+2) making Searching more rebust. (get product by name and categories) (done)
+3) added more data in overview like total stock for product  (done)
+4) dube or check handle (done)
+5) handling discount and at the same time tax (done)
+Note:- completed all required updates above this section now reqiures to update the barcode handling in next session
+6) barcode handling:-
+	allow barcode scan in app
+	after bulk creation of variants added a page where the owner can print barcodes for the generated variants
+	allow barcode scan in variant creation
+	in the tauri app allow barcode scanning 
+
+
+#### 
+7) remove the button that takes to dashboard from nav bar and product detail and also remove Shipping & breakage guarantee from detail page
+8) remove men shoes and trouses as well as polices from nav bar should have home , featured ,shop , Abouts us(takes to navbar)
+9) add dashboard button to bottom bar

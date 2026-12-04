@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import VariantIdentity from '../catalog/VariantIdentity';
 
 const STORAGE = { id: 'storage', name: 'Central storage' };
 
@@ -199,14 +200,12 @@ export default function StockManagementPanel({
                         selected ? 'bg-surface-container-low' : 'hover:bg-surface-container-low/50'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-on-surface">{variant.product_name || variant.product?.name || 'Product'}</p>
-                        <p className="mt-0.5 font-mono text-xs text-on-surface-variant">
-                          {variant.sku || 'No SKU'}
-                          {variant.size ? ` · ${variant.size}` : ''}
-                          {variant.color ? ` · ${variant.color}` : ''}
-                        </p>
-                      </div>
+                      <VariantIdentity
+                        name={variant.product_name || variant.product?.name || selectedItem?.name}
+                        sku={variant.sku || 'No SKU'}
+                        detail={[variant.size, variant.color].filter(Boolean).join(' / ')}
+                        compact
+                      />
                       <span className="shrink-0 font-mono text-sm font-bold text-on-surface">{stock}</span>
                     </button>
                   </li>
@@ -224,7 +223,12 @@ export default function StockManagementPanel({
           ) : (
             <>
               <div className="rounded-lg bg-surface-container-low p-3">
-                <p className="font-mono text-sm font-bold text-on-surface">{activeVariant.sku || selectedItem?.sku}</p>
+                <VariantIdentity
+                  name={activeVariant.product_name || activeVariant.product?.name || selectedItem?.name}
+                  sku={activeVariant.sku || selectedItem?.sku}
+                  detail={[activeVariant.size || selectedItem?.size, activeVariant.color || selectedItem?.color].filter(Boolean).join(' / ')}
+                  compact
+                />
                 <p className="mt-1 text-sm text-on-surface-variant">
                   Current stock: <strong>{currentStock}</strong>
                 </p>

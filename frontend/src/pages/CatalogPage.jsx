@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useStore } from '../context';
 import apiClient from '../api/client';
+import { productCoverUrl } from '../utils/mediaUrl';
+import formatMoney from '../utils/formatMoney';
 
 export default function CatalogPage() {
   const { activeStore, activeStoreObj, isStorageScope, isAllScope, setActiveStore } = useStore();
@@ -73,13 +75,14 @@ export default function CatalogPage() {
         firstPrice,
         minPrice,
         maxPrice,
-        priceDisplay: firstPrice ? `$${firstPrice.toFixed(2)}` : '—',
+        priceDisplay: firstPrice ? formatMoney(firstPrice) : '—',
         skus: variants.map((v) => v.sku).slice(0, 2).join(' • ') || '—',
         stockStatus,
         stockClass,
         totalStock,
         is_active: p.is_active ?? true,
         created_at: p.created_at,
+        cover: productCoverUrl(p),
       };
     });
   }, [apiProducts, isStorageScope]);
@@ -188,7 +191,14 @@ export default function CatalogPage() {
             {isLoading ? '...' : `${filteredProducts.length} of ${formattedProducts.length} Styles`}
           </span>
           <Link
-            to="/catalog/new"
+            to="/shop"
+            className="h-9 px-3 border border-outline-variant/50 text-on-surface font-body-sm font-semibold rounded-lg flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[16px]">storefront</span>
+            <span>View shop</span>
+          </Link>
+          <Link
+            to="/backend/catalog/new"
             className="h-9 px-3 bg-primary hover:bg-primary-container text-on-primary font-body-sm text-body-sm font-semibold rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
@@ -363,6 +373,15 @@ export default function CatalogPage() {
             className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm border border-outline-variant/30 flex flex-col justify-between hover:shadow-md transition-shadow"
           >
             <div>
+              <div className="h-36 -mx-space-md -mt-space-md mb-3 bg-surface-container-low overflow-hidden rounded-t-xl">
+                {product.cover ? (
+                  <img src={product.cover} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <div className="h-full w-full flex items-center justify-center text-outline">
+                    <span className="material-symbols-outlined text-[36px]">image</span>
+                  </div>
+                )}
+              </div>
               <div className="flex items-start justify-between gap-2">
                 <span className="font-headline-sm text-body-lg text-on-surface font-semibold leading-snug">
                   {product.name}
@@ -398,14 +417,14 @@ export default function CatalogPage() {
             {/* View Details link */}
             <div className="mt-space-sm pt-space-sm border-t border-outline-variant/20 flex items-center justify-between">
               <Link
-                to={`/variants/new?product=${product.id}`}
+                to={`/backend/catalog/${product.id}?addSku=1`}
                 className="flex items-center gap-0.5 text-on-surface-variant hover:text-primary font-label-sm text-[11px]"
               >
                 <span className="material-symbols-outlined text-[14px]">add</span>
                 <span>Add SKU</span>
               </Link>
               <Link
-                to={`/catalog/${product.id}`}
+                to={`/backend/catalog/${product.id}`}
                 className="flex items-center gap-1 text-primary font-label-sm text-label-sm hover:underline"
               >
                 <span className="material-symbols-outlined text-[14px]">open_in_new</span>

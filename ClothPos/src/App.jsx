@@ -69,6 +69,7 @@ export default function App() {
               { id: 'variants', label: 'Variants', icon: 'style' },
               { id: 'categories', label: 'Categories', icon: 'category' },
               { id: 'sales', label: 'Sales History', icon: 'receipt_long' },
+              { id: 'barcodes', label: 'Barcode labels', icon: 'barcode_scanner' },
               { id: 'settings', label: 'Sync & Settings', icon: 'sync' },
             ].map((item) => (
               <NavLink

@@ -1,6 +1,6 @@
 [package]
 name = "clothpos"
-version = "0.1.1"
+version = "0.1.2"
 description = "ClothStock POS terminal"
 authors = ["Natiman52"]
 edition = "2021"

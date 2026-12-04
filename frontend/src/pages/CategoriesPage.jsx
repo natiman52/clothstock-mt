@@ -10,6 +10,7 @@ export default function CategoriesPage() {
   const [productsFilter, setProductsFilter] = useState('all'); // 'all' | 'has_products' | 'empty'
   const [sortBy, setSortBy] = useState('name_asc'); // 'name_asc' | 'name_desc' | 'products_desc' | 'products_asc'
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -91,12 +92,17 @@ export default function CategoriesPage() {
         payload.code = formData.code.trim().toUpperCase();
       }
 
-      await apiClient.post('/api/categories/', payload);
+      if (editingId) {
+        await apiClient.patch(`/api/categories/${editingId}/`, payload);
+      } else {
+        await apiClient.post('/api/categories/', payload);
+      }
       await queryClient.invalidateQueries({ queryKey: ['categories'] });
       setIsDrawerOpen(false);
+      setEditingId(null);
       setFormData({ name: '', code: '', description: '', is_active: true });
     } catch (err) {
-      setErrorMsg(formatApiError(err, 'Could not create the category. Check the name and try again.'));
+      setErrorMsg(formatApiError(err, 'Could not save the category. Check the name and try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -141,6 +147,8 @@ export default function CategoriesPage() {
             type="button"
             onClick={() => {
               setErrorMsg('');
+              setEditingId(null);
+              setFormData({ name: '', code: '', description: '', is_active: true });
               setIsDrawerOpen(true);
             }}
             className="h-10 px-space-md sm:px-space-lg bg-primary hover:bg-primary-container text-on-primary font-body-md text-body-md font-semibold rounded-lg shadow-sm flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
@@ -344,6 +352,23 @@ export default function CategoriesPage() {
                   >
                     {statusBusyId === cat.id ? '…' : cat.is_active ? 'Deactivate' : 'Reactivate'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(cat.id);
+                      setFormData({
+                        name: cat.name || '',
+                        code: cat.code || '',
+                        description: cat.description || '',
+                        is_active: cat.is_active !== false,
+                      });
+                      setErrorMsg('');
+                      setIsDrawerOpen(true);
+                    }}
+                    className="rounded border border-outline-variant/40 px-2 py-0.5 text-[10px] font-semibold"
+                  >
+                    Edit
+                  </button>
                 </div>
               </div>
             </div>
@@ -387,7 +412,7 @@ export default function CategoriesPage() {
                   <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
                     <span className="material-symbols-outlined text-[18px]">add_box</span>
                   </div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">Create New Category</h2>
+                  <h2 className="font-headline-sm text-headline-sm text-on-surface">{editingId ? 'Edit Category' : 'Create New Category'}</h2>
                 </div>
                 <button
                   type="button"
@@ -482,7 +507,7 @@ export default function CategoriesPage() {
                 disabled={isSubmitting}
                 className="flex-1 h-11 bg-primary hover:bg-primary-container text-on-primary font-body-md font-semibold rounded-lg shadow-md transition-colors disabled:opacity-60 cursor-pointer"
               >
-                {isSubmitting ? 'Creating…' : 'Save Category'}
+                {isSubmitting ? 'Saving…' : editingId ? 'Save changes' : 'Save Category'}
               </button>
             </div>
           </div>

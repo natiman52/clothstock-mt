@@ -8,3 +8,4 @@ python-barcode==0.16.1
 sqlparse==0.6.1
 gunicorn==23.0.0
 whitenoise==6.9.0
+Pillow==13.0.0

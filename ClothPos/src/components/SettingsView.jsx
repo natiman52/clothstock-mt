@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { isTauri } from '../api/pos';
+import PrintLabelService from '../services/printLabel';
+import { installQzCertificate } from '../services/qzInstall';
 
 export default function SettingsView({
   settings,
@@ -24,7 +26,13 @@ export default function SettingsView({
     storeName: settings?.storeName || '',
     cashierName: settings?.cashierName || '',
     username: settings?.username || '',
+    qzPrinterName: settings?.qzPrinterName === '127.0.0.1:9100'
+      ? ''
+      : (settings?.qzPrinterName || PrintLabelService.getQzPrinterName()),
   });
+  const [qzPrinters, setQzPrinters] = useState([]);
+  const [qzStatus, setQzStatus] = useState('');
+  const [qzBusy, setQzBusy] = useState(false);
 
   function setField(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -105,10 +113,80 @@ export default function SettingsView({
         ))}
         <button
           type="button"
-          onClick={() => onSave(form)}
+          onClick={() => {
+            PrintLabelService.setQzPrinterName(form.qzPrinterName);
+            onSave(form);
+          }}
           className="h-10 px-4 rounded-lg bg-primary text-on-primary font-headline-sm"
         >
           Save settings
+        </button>
+        <p className="font-body-sm text-on-surface-variant">
+          Label printing uses QZ Tray. Connect, then choose a printer. Install certificate so QZ Tray trusts ClothStock.
+        </p>
+        <label className="flex flex-col gap-1">
+          <span className="font-label-sm text-outline uppercase">Printer</span>
+          <select
+            value={form.qzPrinterName}
+            onChange={(event) => {
+              const next = event.target.value;
+              setField('qzPrinterName', next);
+              PrintLabelService.setQzPrinterName(next);
+            }}
+            className="h-10 px-3 rounded-lg bg-surface-container-low focus:outline-none"
+          >
+            <option value="">Select a printer</option>
+            {qzPrinters.map((name) => (
+              <option key={name} value={name}>
+                {name === '127.0.0.1:9100' ? 'Network printer (127.0.0.1:9100)' : name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {qzStatus ? <p className="font-body-sm text-on-surface-variant">{qzStatus}</p> : null}
+        <button
+          type="button"
+          disabled={qzBusy}
+          onClick={async () => {
+            setQzBusy(true);
+            try {
+              const status = await PrintLabelService.connectQz();
+              const list = status.printers || [];
+              setQzPrinters(list);
+              const selected = form.qzPrinterName
+                && form.qzPrinterName !== '127.0.0.1:9100'
+                && list.includes(form.qzPrinterName)
+                ? form.qzPrinterName
+                : '';
+              setField('qzPrinterName', selected);
+              PrintLabelService.setQzPrinterName(selected);
+              setQzStatus(status.message);
+            } catch (err) {
+              setQzStatus(err?.message || 'QZ Tray is not running or blocked this app.');
+            } finally {
+              setQzBusy(false);
+            }
+          }}
+          className="h-10 px-4 rounded-lg border border-outline-variant font-headline-sm disabled:opacity-50"
+        >
+          {qzBusy ? 'Connecting…' : 'Connect QZ Tray'}
+        </button>
+        <button
+          type="button"
+          disabled={qzBusy}
+          onClick={async () => {
+            setQzBusy(true);
+            try {
+              setQzStatus(await installQzCertificate(form.apiUrl));
+            } catch (err) {
+              setQzStatus(err?.message || 'Could not install the QZ Tray certificate.');
+            } finally {
+              setQzBusy(false);
+            }
+          }}
+          className="h-10 px-4 rounded-lg border border-outline-variant font-headline-sm disabled:opacity-50"
+        >
+          {qzBusy ? 'Installing…' : 'Install certificate'}
         </button>
       </section>
       <section className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-space-lg space-y-3">
@@ -128,6 +206,7 @@ export default function SettingsView({
         <div className="font-label-md text-on-surface-variant space-y-1 pt-2 border-t border-outline-variant/20">
           <p>Initialized: {settings?.initialized ? 'yes' : 'no'}</p>
           <p>Auth token on disk: {settings?.hasToken ? 'yes' : 'no'}</p>
+          <p>Synced tax rate: <span className="font-mono font-semibold">{settings?.taxRatePercent ?? '0'}%</span></p>
           <p>Pending business events: {syncStatus?.pendingEvents ?? 0}</p>
           {syncStatus?.lastSyncedAt && <p>Last sync: {syncStatus.lastSyncedAt}</p>}
           {syncStatus?.syncing && <p>Sync in progress</p>}

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from '../context';
 import apiClient from '../api/client';
+import formatMoney from '../utils/formatMoney';
 import RevenueTrendChart from '../components/charts/RevenueTrendChart';
 import ActionDonutChart from '../components/charts/ActionDonutChart';
 import TopProductsChart from '../components/charts/TopProductsChart';
@@ -38,6 +39,18 @@ export default function AnalyticsPage() {
     total_stock_units: 0,
     active_styles_count: 0,
     negative_skus_count: 0,
+    sales_subtotal: 0.0,
+    net_sales_ex_tax: 0.0,
+    total_discounts: 0.0,
+    discounted_sales_count: 0,
+    tax_collected: 0.0,
+    credit_issued: 0.0,
+    credit_outstanding: 0.0,
+    credit_repaid: 0.0,
+    credit_sales_count: 0,
+    credit_outstanding_count: 0,
+    cash_collected: 0.0,
+    ticket_total: 0.0,
   };
 
   const actionsSummary = analyticsData?.actions_summary || [
@@ -50,12 +63,13 @@ export default function AnalyticsPage() {
   ];
 
   const topProducts = analyticsData?.top_products || [];
+  const topDiscounts = analyticsData?.top_discounts || [];
+  const creditByVariant = analyticsData?.credit_by_variant || [];
   const timeline = analyticsData?.timeline || [];
   const storeBreakdown = analyticsData?.store_breakdown || [];
   const edgeTelemetry = analyticsData?.edge_telemetry || [];
 
-  const formatCurrency = (val) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(val || 0);
+  const formatCurrency = (val) => formatMoney(val);
 
   return (
     <main className="flex-1 p-3 sm:p-space-lg max-w-7xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
@@ -135,7 +149,7 @@ export default function AnalyticsPage() {
           </div>
           <button
             type="button"
-            onClick={() => navigate('/inventory')}
+            onClick={() => navigate('/backend/inventory')}
             className="px-2.5 py-1 rounded bg-error text-on-error font-label-sm text-[11px] font-semibold shrink-0 cursor-pointer"
           >
             Adjust Stock
@@ -231,6 +245,103 @@ export default function AnalyticsPage() {
             <span>{kpis.stocktake_variances} Reconciled</span>
           </div>
         </div>
+      </div>
+
+      {/* ── 1b. Sales Discounts, Tax & Credit Breakdown ─────────────────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-sm">
+        {/* Total Discounts */}
+        <Link
+          to="/backend/discounts"
+          className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-primary/40 transition-colors"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Total Discounts</span>
+            <span className="material-symbols-outlined text-amber-700 text-[20px]">sell</span>
+          </div>
+          <div className="mt-2">
+            <span className="font-headline-lg text-headline-sm sm:text-headline-lg font-bold font-mono text-amber-800 tracking-tight">
+              {isLoading ? '…' : formatCurrency(kpis.total_discounts)}
+            </span>
+            <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
+              <span>{kpis.discounted_sales_count || 0} discounted sales</span>
+              <span>Subtotal: {formatCurrency(kpis.sales_subtotal)}</span>
+            </div>
+          </div>
+          <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
+            <span>Net ex-tax: {formatCurrency(kpis.net_sales_ex_tax)}</span>
+            <span className="text-primary">Manage Discounts →</span>
+          </div>
+        </Link>
+
+        {/* Tax Collected */}
+        <Link
+          to="/backend/settings"
+          className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-primary/40 transition-colors"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Tax Collected</span>
+            <span className="material-symbols-outlined text-secondary text-[20px]">percent</span>
+          </div>
+          <div className="mt-2">
+            <span className="font-headline-lg text-headline-sm sm:text-headline-lg font-bold font-mono text-on-surface tracking-tight">
+              {isLoading ? '…' : formatCurrency(kpis.tax_collected)}
+            </span>
+            <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
+              <span>Ticket Total: {formatCurrency(kpis.ticket_total)}</span>
+            </div>
+          </div>
+          <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
+            <span>Snapshotted at sale time</span>
+            <span className="text-primary">Tax Settings →</span>
+          </div>
+        </Link>
+
+        {/* Credit Issued */}
+        <Link
+          to="/backend/sales"
+          className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-primary/40 transition-colors"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Credit Sales Issued</span>
+            <span className="material-symbols-outlined text-primary text-[20px]">credit_score</span>
+          </div>
+          <div className="mt-2">
+            <span className="font-headline-lg text-headline-sm sm:text-headline-lg font-bold font-mono text-on-surface tracking-tight">
+              {isLoading ? '…' : formatCurrency(kpis.credit_issued)}
+            </span>
+            <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
+              <span>{kpis.credit_sales_count || 0} credit receipts</span>
+              <span className="text-[#047857]">Repaid: {formatCurrency(kpis.credit_repaid)}</span>
+            </div>
+          </div>
+          <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
+            <span>Cash/Card Paid: {formatCurrency(kpis.cash_collected)}</span>
+            <span className="text-primary">View Sales →</span>
+          </div>
+        </Link>
+
+        {/* Credit Outstanding */}
+        <Link
+          to="/backend/sales?has_credit=true"
+          className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-error/40 transition-colors"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Credit Outstanding</span>
+            <span className="material-symbols-outlined text-error text-[20px]">account_balance_wallet</span>
+          </div>
+          <div className="mt-2">
+            <span className={`font-headline-lg text-headline-sm sm:text-headline-lg font-bold font-mono tracking-tight ${kpis.credit_outstanding > 0 ? 'text-error' : 'text-[#047857]'}`}>
+              {isLoading ? '…' : formatCurrency(kpis.credit_outstanding)}
+            </span>
+            <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
+              <span>{kpis.credit_outstanding_count || 0} open receivables</span>
+            </div>
+          </div>
+          <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
+            <span>Collect on Sale Detail</span>
+            <span className="text-primary">Open Credit →</span>
+          </div>
+        </Link>
       </div>
 
       {/* ── 2. Primary Charts Section ────────────────────────────────────────── */}
@@ -343,7 +454,7 @@ export default function AnalyticsPage() {
             </p>
           </div>
           <Link
-            to="/ledger"
+            to="/backend/ledger"
             className="text-primary font-label-sm text-label-sm hover:underline flex items-center gap-0.5"
           >
             <span>Audit Trail</span>
@@ -498,6 +609,75 @@ export default function AnalyticsPage() {
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* ── 6. Discounts & Variant Credit Exposure ──────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-space-md">
+        <div className="bg-surface-container-lowest rounded-xl p-space-md sm:p-space-lg shadow-sm border border-outline-variant/30 space-y-space-sm">
+          <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
+            <div>
+              <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Promotions &amp; Ad-Hoc</span>
+              <h3 className="font-headline-sm text-headline-sm text-on-surface">Top Discounts Granted</h3>
+            </div>
+            <Link to="/backend/discounts" className="text-primary font-label-sm hover:underline">Manage →</Link>
+          </div>
+          {topDiscounts.length > 0 ? (
+            <div className="divide-y divide-outline-variant/15 text-sm">
+              {topDiscounts.map((d, idx) => (
+                <div key={`${d.discount_id || d.name}-${idx}`} className="py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-on-surface truncate">{d.name}</div>
+                    <div className="text-[11px] text-outline font-mono">
+                      {d.source} {d.created_by ? `· by ${d.created_by}` : ''} · {d.uses} sale{d.uses === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono shrink-0">
+                    <div className="font-bold text-amber-800">-{formatCurrency(d.discount_total)}</div>
+                    <div className="text-[11px] text-outline">on {formatCurrency(d.sales_total)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-8 text-center text-on-surface-variant font-body-sm">
+              No discounted sales recorded in this range.
+            </p>
+          )}
+        </div>
+
+        <div className="bg-surface-container-lowest rounded-xl p-space-md sm:p-space-lg shadow-sm border border-outline-variant/30 space-y-space-sm">
+          <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
+            <div>
+              <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Receivables Breakdown</span>
+              <h3 className="font-headline-sm text-headline-sm text-on-surface">Variants Sold on Credit</h3>
+            </div>
+            <Link to="/backend/sales?has_credit=true" className="text-primary font-label-sm hover:underline">View Credit Sales →</Link>
+          </div>
+          {creditByVariant.length > 0 ? (
+            <div className="divide-y divide-outline-variant/15 text-sm">
+              {creditByVariant.map((v) => (
+                <div key={v.variant_id} className="py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <Link to={`/backend/variants/${v.variant_id}`} className="font-mono font-semibold text-primary hover:underline">
+                      {v.sku}
+                    </Link>
+                    <div className="text-[11px] text-on-surface-variant truncate">
+                      {v.product_name} · {v.sales_count} credit sale{v.sales_count === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono shrink-0">
+                    <div className="font-bold text-on-surface">{formatCurrency(v.line_total)}</div>
+                    <div className="text-[11px] text-outline">{v.units} pcs</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-8 text-center text-on-surface-variant font-body-sm">
+              No credit sales recorded in this range.
+            </p>
+          )}
         </div>
       </div>
     </main>

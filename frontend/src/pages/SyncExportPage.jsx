@@ -17,7 +17,7 @@ async function readJsonFile(file, expectedType) {
   return document;
 }
 
-export default function SyncExportPage() {
+export default function SyncExportPage({ embedded = false }) {
   const { storesList } = useStore();
   const [storeId, setStoreId] = useState('all');
   const [events, setEvents] = useState(null);
@@ -25,12 +25,14 @@ export default function SyncExportPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [warnings, setWarnings] = useState([]);
+  const [skippedEvents, setSkippedEvents] = useState([]);
   const [busy, setBusy] = useState(false);
 
   function clearFeedback() {
     setMessage('');
     setError('');
     setWarnings([]);
+    setSkippedEvents([]);
   }
 
   async function exportEvents() {
@@ -58,8 +60,10 @@ export default function SyncExportPage() {
       const response = await importStoreSyncExport(document);
       setSyncResult(response);
       setWarnings(response.errors || []);
+      setSkippedEvents(response.skipped_events || []);
+      const skippedCount = response.skipped_events?.length || 0;
       setMessage(
-        `${response.processed_count} local event(s) processed. Save the JSON and import it on the POS to mark those sales synced.`,
+        `${response.processed_count} local event(s) processed${skippedCount ? `, ${skippedCount} skipped due to prior settlement/conflict` : ''}. Save the JSON and import it on the POS to mark those sales synced.`,
       );
     } catch (requestError) {
       setError(requestError.message || 'Could not import the store export.');
@@ -70,13 +74,23 @@ export default function SyncExportPage() {
 
   return (
     <div className="space-y-space-md">
-      <header className="space-y-1">
-        <p className="font-label-sm text-outline uppercase tracking-wider">Owner tools</p>
-        <h1 className="font-headline-lg text-on-surface">Store synchronization</h1>
-        <p className="font-body-md text-on-surface-variant">
-          Export server changes or process signed store files for online and offline synchronization.
-        </p>
-      </header>
+      {!embedded && (
+        <header className="space-y-1">
+          <p className="font-label-sm text-outline uppercase tracking-wider">Owner tools</p>
+          <h1 className="font-headline-lg text-on-surface">Store synchronization</h1>
+          <p className="font-body-md text-on-surface-variant">
+            Export server changes or process signed store files for online and offline synchronization.
+          </p>
+        </header>
+      )}
+      {embedded && (
+        <header className="space-y-1">
+          <h2 className="font-headline-md text-on-surface">Store synchronization</h2>
+          <p className="font-body-sm text-on-surface-variant">
+            Export server changes or process signed store files for online and offline synchronization.
+          </p>
+        </header>
+      )}
 
       {message && (
         <div role="status" className="rounded-lg bg-[#ecfdf5] p-space-sm text-[#047857]">
@@ -188,6 +202,19 @@ export default function SyncExportPage() {
             className="sr-only"
           />
         </label>
+        {skippedEvents.length > 0 && (
+          <div role="status" className="rounded-lg bg-amber-100 p-3 text-amber-900 text-sm">
+            <p className="font-headline-sm">Skipped conflicting / already-settled payments ({skippedEvents.length}):</p>
+            <ul className="mt-1 list-disc pl-5 space-y-0.5">
+              {skippedEvents.map((item, index) => (
+                <li key={`${item.event_id || 'skip'}-${index}`}>
+                  <span className="font-mono font-semibold">{item.receipt_number || item.sale_id}</span>:{' '}
+                  {item.message || item.reason} (Server remaining credit: ${item.amount_on_credit})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {warnings.length > 0 && (
           <div role="status" className="rounded-lg bg-error-container p-3 text-on-error-container">
             <p className="font-headline-sm">Some local events were not accepted:</p>

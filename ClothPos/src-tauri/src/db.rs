@@ -36,6 +36,16 @@ const MIGRATIONS: &[(i64, &str, &str)] = &[
         "007_catalog_active_indexes",
         include_str!("../migrations/007_catalog_active_indexes.sql"),
     ),
+    (
+        8,
+        "008_tax_discount_credit",
+        include_str!("../migrations/008_tax_discount_credit.sql"),
+    ),
+    (
+        9,
+        "009_barcode_status",
+        include_str!("../migrations/009_barcode_status.sql"),
+    ),
 ];
 
 pub fn open_and_migrate(app: &AppHandle) -> PosResult<Connection> {
@@ -105,6 +115,10 @@ fn seed_default_settings(conn: &Connection) -> PosResult<()> {
         ("active_sync_export", ""),
         ("initialized", "0"),
         ("password_hash", ""),
+        ("tax_rate_percent", "0"),
+        ("qz_printer_name", ""),
+        ("active_discount_id", ""),
+        ("finance_bootstrapped", "0"),
     ];
     for (key, value) in defaults {
         conn.execute(
@@ -162,6 +176,11 @@ pub fn load_settings(conn: &Connection) -> PosResult<TerminalSettings> {
         last_applied_seq: get_setting(conn, "last_applied_seq")?.parse().unwrap_or(0),
         has_token: !token.is_empty(),
         initialized: get_setting(conn, "initialized")? == "1",
+        tax_rate_percent: {
+            let v = get_setting(conn, "tax_rate_percent")?;
+            if v.trim().is_empty() { "0".into() } else { v }
+        },
+        qz_printer_name: get_setting(conn, "qz_printer_name")?,
     })
 }
 

@@ -6,6 +6,8 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from django.contrib.auth import get_user_model
+
 from .models import (
     Store,
     Variant,
@@ -15,7 +17,12 @@ from .models import (
     StockLedgerEntry,
     Sale,
     SaleItem,
+    Discount,
+    CreditPayment,
+    OrganizationSettings,
 )
+from .commerce import apply_credit_payment, apply_sale_credit, deactivate_one_shot
+from .pricing import money
 from .signals import suppress_server_events, log_server_event
 
 logger = logging.getLogger(__name__)
@@ -124,7 +131,7 @@ def map_reason(reason_str, event_type):
 def process_single_sync_event(event_data, default_store, sync_source):
     """
     Process an individual SyncEvent idempotently.
-    Returns: (event_id_str, was_skipped, error_detail)
+    Returns: (event_id_str, was_skipped, skip_info, error_detail)
     """
     raw_event_id = event_data.get('event_id')
     NAMESPACE_SYNC = uuid.UUID('6ba7c100-9dbd-12d3-80b4-00c60fd430c8')
@@ -141,18 +148,27 @@ def process_single_sync_event(event_data, default_store, sync_source):
     # 1. Idempotency Check: skip already processed event_id
     existing_event = SyncEvent.objects.filter(event_id=event_id).first()
     if existing_event:
-        return event_id_str, True, None
+        skip_info = None
+        if isinstance(existing_event.payload, dict) and '_sync_skip' in existing_event.payload:
+            skip_info = existing_event.payload['_sync_skip']
+        return event_id_str, True, skip_info, None
 
     # 2. Resolve location (None = central warehouse / store=null)
     store_identifier = event_data.get('store_id') or event_data.get('store')
     store, found = resolve_sync_location(store_identifier, default_store=default_store)
     if not found:
-        return event_id_str, False, f"Unknown or missing store: '{store_identifier}'"
+        return event_id_str, False, None, f"Unknown or missing store: '{store_identifier}'"
 
     event_type = event_data.get('event_type', 'SALE').upper()
     payload = event_data.get('payload', {})
     if not isinstance(payload, dict):
         payload = {'raw_payload': payload}
+
+    if event_type == 'CREDIT_PAYMENT':
+        return _process_credit_payment_event(event_id, event_id_str, store, payload, event_data)
+
+    if event_type == 'BARCODE_PRINTED':
+        return _process_barcode_printed_event(event_id, event_id_str, store, payload, event_data)
 
     # Extract event timestamp
     raw_timestamp = payload.get('timestamp') or event_data.get('created_at') or payload.get('created_at')
@@ -273,6 +289,16 @@ def process_single_sync_event(event_data, default_store, sync_source):
             sale_timestamp = parse_datetime(
                 str(sale_record.get('sold_at') or raw_timestamp or '')
             ) or event_timestamp
+            discount = _resolve_synced_discount(sale_record, store)
+            cashier_user = _resolve_user(
+                sale_record.get('cashier_user_id') or sale_record.get('cashier_id'),
+                username=sale_record.get('cashier_username') or sale_record.get('cashier_name'),
+            )
+            tax_rate = sale_record.get('tax_rate_percent')
+            if tax_rate is None:
+                tax_rate = OrganizationSettings.load().tax_rate_percent
+            amount_paid = money(sale_record.get('amount_paid', sale_record.get('total_amount', 0)))
+            amount_on_credit = money(sale_record.get('amount_on_credit', 0))
             sale = Sale.objects.create(
                 id=sale_id,
                 store=store,
@@ -282,11 +308,21 @@ def process_single_sync_event(event_data, default_store, sync_source):
                 payment_method=sale_record.get('payment_method', Sale.PaymentMethod.CASH),
                 status=sale_record.get('status', Sale.Status.COMPLETED),
                 subtotal=sale_record.get('subtotal', 0),
+                discount=discount,
+                discount_name=sale_record.get('discount_name') or (discount.name if discount else ''),
+                discount_type=sale_record.get('discount_type') or (discount.discount_type if discount else ''),
+                discount_value=sale_record.get('discount_value') or (discount.value if discount else 0),
                 discount_amount=sale_record.get('discount_amount', 0),
+                tax_rate_percent=tax_rate,
                 tax_amount=sale_record.get('tax_amount', 0),
                 total_amount=sale_record.get('total_amount', 0),
+                amount_paid=amount_paid,
+                amount_on_credit=amount_on_credit,
+                credit_original_amount=amount_on_credit,
+                cashier=cashier_user,
                 cashier_name=sale_record.get('cashier_name', ''),
                 customer_name=sale_record.get('customer_name', ''),
+                customer_phone=sale_record.get('customer_phone', ''),
                 notes=sale_record.get('notes', ''),
             )
 
@@ -294,6 +330,11 @@ def process_single_sync_event(event_data, default_store, sync_source):
             if not isinstance(sale_items, list) or not sale_items:
                 raise ValueError("Sale sync record must include at least one item")
 
+            scoped_variant_ids = (
+                {str(pk) for pk in discount.variants.values_list('id', flat=True)}
+                if discount is not None
+                else set()
+            )
             for sale_item in sale_items:
                 if not isinstance(sale_item, dict):
                     raise ValueError(f"Invalid sale item in sync record: {sale_item!r}")
@@ -335,18 +376,206 @@ def process_single_sync_event(event_data, default_store, sync_source):
                         f"Sale item has no matching inventory event: {sale_item!r}"
                     )
                 variant_ledger_entries.remove(ledger_entry)
+                item_discount = None
+                if discount is not None and (not scoped_variant_ids or str(variant.pk) in scoped_variant_ids):
+                    item_discount = discount
                 SaleItem.objects.create(
                     sale=sale,
                     variant=variant,
                     quantity=quantity,
                     unit_price=unit_price,
                     unit_cost=unit_cost,
+                    discount=item_discount,
                     discount_amount=discount_amount,
                     line_total=line_total,
                     ledger_entry=ledger_entry,
                 )
 
-    return event_id_str, False, None
+            apply_sale_credit(sale)
+            deactivate_one_shot(discount)
+
+    return event_id_str, False, None, None
+
+
+def _resolve_user(user_id=None, username=None):
+    User = get_user_model()
+    if user_id:
+        user = User.objects.filter(pk=user_id).first()
+        if user:
+            return user
+    if username:
+        return User.objects.filter(username__iexact=str(username).strip()).first()
+    return None
+
+
+def _resolve_synced_discount(sale_record, store):
+    raw = sale_record.get('discount') if isinstance(sale_record.get('discount'), dict) else None
+    discount_id = sale_record.get('discount_id') or (raw or {}).get('id')
+    if not discount_id:
+        return None
+    try:
+        discount_uuid = uuid.UUID(str(discount_id))
+    except (ValueError, TypeError, AttributeError):
+        return None
+    existing = Discount.objects.filter(pk=discount_uuid).first()
+    if existing:
+        return existing
+    payload = raw or sale_record
+    created_by = _resolve_user(
+        payload.get('created_by_id') or sale_record.get('cashier_user_id'),
+        username=payload.get('created_by_username') or payload.get('created_by_name') or sale_record.get('cashier_username') or sale_record.get('cashier_name'),
+    )
+    discount = Discount(
+        id=discount_uuid,
+        name=payload.get('name') or sale_record.get('discount_name') or 'POS discount',
+        discount_type=payload.get('discount_type') or sale_record.get('discount_type') or Discount.Type.AMOUNT,
+        value=payload.get('value') or sale_record.get('discount_value') or sale_record.get('discount_amount') or 0,
+        is_active=False if payload.get('one_shot', True) else bool(payload.get('is_active', True)),
+        source=payload.get('source') or Discount.Source.POS_ADHOC,
+        one_shot=bool(payload.get('one_shot', True)),
+        store=store,
+        created_by=created_by,
+        customer_name=payload.get('customer_name') or sale_record.get('customer_name') or '',
+        customer_phone=payload.get('customer_phone') or sale_record.get('customer_phone') or '',
+    )
+    discount._skip_server_event = True
+    discount.save()
+    variant_ids = payload.get('variant_ids') or []
+    if variant_ids:
+        discount.variants.set(list(Variant.objects.filter(pk__in=variant_ids)))
+    return discount
+
+
+def _process_credit_payment_event(event_id, event_id_str, store, payload, event_data):
+    with transaction.atomic(), suppress_server_events():
+        sale_id = payload.get('sale_id') or event_data.get('sale_id')
+        sale = Sale.objects.select_for_update().filter(pk=sale_id).first()
+        if not sale:
+            raise ValueError(f'Credit payment references unknown sale {sale_id}')
+
+        payment_id = payload.get('id')
+        payment_uuid = None
+        if payment_id:
+            try:
+                payment_uuid = uuid.UUID(str(payment_id))
+            except (ValueError, TypeError, AttributeError):
+                payment_uuid = None
+
+        payment_amount = money(payload.get('amount'))
+        outstanding = money(sale.amount_on_credit)
+        receipt = sale.receipt_number or str(sale.id)[:8]
+
+        def _record_skipped(reason, message):
+            skip_info = {
+                'event_id': event_id_str,
+                'event_type': 'CREDIT_PAYMENT',
+                'payment_id': str(payment_id or ''),
+                'sale_id': str(sale.id),
+                'receipt_number': receipt,
+                'customer_phone': payload.get('customer_phone') or sale.customer_phone,
+                'queued_amount': str(payment_amount),
+                'amount_paid': str(money(sale.amount_paid)),
+                'amount_on_credit': str(outstanding),
+                'reason': reason,
+                'message': message,
+            }
+            stored_payload = dict(payload)
+            stored_payload['_sync_skip'] = skip_info
+            sync_event = SyncEvent(
+                event_id=event_id,
+                store=store,
+                event_type='CREDIT_PAYMENT',
+                payload=stored_payload,
+                status=SyncEvent.Status.SKIPPED,
+                processed_at=timezone.now(),
+            )
+            sync_event._skip_ledger_entry = True
+            sync_event.save()
+            logger.warning("SyncEvent %s skipped [%s]: %s", event_id_str, reason, message)
+            return event_id_str, True, skip_info, None
+
+        if payment_uuid and CreditPayment.objects.filter(pk=payment_uuid).exists():
+            return _record_skipped(
+                'DUPLICATE_PAYMENT_ID',
+                f"Skipped duplicate credit payment {payment_amount} for receipt {receipt} (already recorded).",
+            )
+
+        if outstanding <= 0:
+            return _record_skipped(
+                'ALREADY_SETTLED',
+                f"Skipped credit payment {payment_amount} for receipt {receipt}: credit is already settled.",
+            )
+
+        if payment_amount > outstanding:
+            return _record_skipped(
+                'EXCEEDS_REMAINING_CREDIT',
+                f"Skipped credit payment {payment_amount} for receipt {receipt}: exceeds remaining credit {outstanding}.",
+            )
+
+        sync_event = SyncEvent(
+            event_id=event_id,
+            store=store,
+            event_type='CREDIT_PAYMENT',
+            payload=payload,
+            status=SyncEvent.Status.PROCESSED,
+            processed_at=timezone.now(),
+        )
+        sync_event._skip_ledger_entry = True
+        sync_event.save()
+
+        received_at = parse_datetime(str(payload.get('received_at') or '')) or timezone.now()
+        payment = CreditPayment(
+            sale=sale,
+            customer_phone=payload.get('customer_phone') or sale.customer_phone,
+            amount=payment_amount,
+            received_by=_resolve_user(
+                payload.get('received_by_id'),
+                username=payload.get('received_by_username') or payload.get('cashier_name'),
+            ),
+            cashier_name=payload.get('cashier_name') or '',
+            notes=payload.get('notes') or '',
+            received_at=received_at,
+        )
+        if payment_uuid:
+            payment.id = payment_uuid
+        payment.save()
+        apply_credit_payment(payment)
+    return event_id_str, False, None, None
+
+
+def _process_barcode_printed_event(event_id, event_id_str, store, payload, event_data):
+    from .barcode import mark_variants_printed
+
+    ids = payload.get('variant_ids') or []
+    if payload.get('variant_id'):
+        ids = list(ids) + [payload.get('variant_id')]
+    with transaction.atomic():
+        existing = SyncEvent.objects.filter(event_id=event_id).first()
+        if existing:
+            return event_id_str, True, None, None
+        sync_event = SyncEvent(
+            event_id=event_id,
+            store=store,
+            event_type='BARCODE_PRINTED',
+            payload=payload,
+            status=SyncEvent.Status.PROCESSED,
+            processed_at=timezone.now(),
+        )
+        sync_event._skip_ledger_entry = True
+        sync_event.save()
+        changed = mark_variants_printed(ids, printed_at=payload.get('printed_at'))
+        if not changed:
+            skip_info = {
+                'reason': 'already_printed',
+                'message': 'Server already marked these barcodes printed.',
+            }
+            payload = dict(payload or {})
+            payload['_sync_skip'] = skip_info
+            sync_event.payload = payload
+            sync_event.status = SyncEvent.Status.SKIPPED
+            sync_event.save(update_fields=['payload', 'status'])
+            return event_id_str, True, skip_info, None
+    return event_id_str, False, None, None
 
 
 def process_sync_batch(events_data, default_store, sync_source):
@@ -359,13 +588,14 @@ def process_sync_batch(events_data, default_store, sync_source):
     acked_event_ids = []
     processed_count = 0
     skipped_count = 0
+    skipped_events = []
     errors = []
 
     for item in events_data:
         if not isinstance(item, dict):
             continue
         try:
-            event_id_str, was_skipped, err = process_single_sync_event(
+            event_id_str, was_skipped, skip_info, err = process_single_sync_event(
                 item, default_store, sync_source
             )
             if err:
@@ -373,6 +603,8 @@ def process_sync_batch(events_data, default_store, sync_source):
             elif was_skipped:
                 skipped_count += 1
                 acked_event_ids.append(event_id_str)
+                if skip_info:
+                    skipped_events.append(skip_info)
             else:
                 processed_count += 1
                 acked_event_ids.append(event_id_str)
@@ -384,6 +616,7 @@ def process_sync_batch(events_data, default_store, sync_source):
         "acked_event_ids": acked_event_ids,
         "processed_count": processed_count,
         "skipped_count": skipped_count,
+        "skipped_events": skipped_events,
         "errors": errors,
     }
 

@@ -14,7 +14,7 @@ export default function ProtectedRoute() {
   if (isLoading) return null; // App-level spinner handles this
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/backend/login" state={{ from: location }} replace />;
   }
 
   return <Outlet />;

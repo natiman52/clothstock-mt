@@ -8,6 +8,7 @@ import OnboardingPage from './pages/OnboardingPage';
 import SalesPage from './pages/SalesPage';
 import SaleDetailPage from './pages/SaleDetailPage';
 import SettingsPage from './pages/SettingsPage';
+import BarcodesPage from './pages/BarcodesPage';
 
 function OnboardingRoute() {
   const navigate = useNavigate();
@@ -81,10 +82,11 @@ export default function AppRouter() {
           <Route path="products" element={<CatalogBrowsePage kind="products" />} />
           <Route path="variants" element={<CatalogBrowsePage kind="variants" />} />
           <Route path="categories" element={<CatalogBrowsePage kind="categories" />} />
+          <Route path="barcodes" element={<BarcodesPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="checkout" replace />} />
         </Route>
         <Route path="/onboarding" element={<OnboardingRoute />} />
-        <Route path="*" element={<Navigate to="/checkout" replace />} />
       </Routes>
     </HashRouter>
   );

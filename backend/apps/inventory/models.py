@@ -1,8 +1,10 @@
 import re
 import uuid
 import random
+from django.conf import settings as django_settings
 from django.db import models
 from django.utils import timezone
+from .money import format_ern
 
 
 class Category(models.Model):
@@ -111,6 +113,61 @@ class Product(models.Model):
         return self.name
 
 
+def product_image_upload_to(instance, filename):
+    ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else 'jpg'
+    return f'products/{instance.product_id}/{uuid.uuid4().hex}.{ext}'
+
+
+class ProductImage(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='images')
+    image = models.ImageField(upload_to=product_image_upload_to)
+    alt_text = models.CharField(max_length=255, blank=True, default='')
+    sort_order = models.PositiveIntegerField(default=0)
+    is_primary = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-is_primary', 'sort_order', 'created_at']
+        verbose_name = 'Product image'
+        verbose_name_plural = 'Product images'
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_primary:
+            ProductImage.objects.filter(product_id=self.product_id).exclude(pk=self.pk).update(is_primary=False)
+
+    def __str__(self):
+        return f'{self.product_id} image {self.pk}'
+
+
+def shop_banner_upload_to(instance, filename):
+    ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else 'jpg'
+    return f'banners/{uuid.uuid4().hex}.{ext}'
+
+
+class ShopBanner(models.Model):
+    kicker = models.CharField(max_length=120, blank=True, default='')
+    title = models.CharField(max_length=255)
+    body = models.TextField(blank=True, default='')
+    cta_label = models.CharField(max_length=80, blank=True, default='Browse store stock')
+    cta_href = models.CharField(max_length=255, blank=True, default='/shop')
+    image = models.ImageField(upload_to=shop_banner_upload_to, blank=True, null=True)
+    image_url = models.TextField(blank=True, default='')
+    alt_text = models.CharField(max_length=255, blank=True, default='')
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = 'Shop banner'
+        verbose_name_plural = 'Shop banners'
+
+    def __str__(self):
+        return self.title
+
+
 class Variant(models.Model):
     """
     Variant represents a specific SKU/barcode item under a Product style,
@@ -131,10 +188,44 @@ class Variant(models.Model):
         null=True,
         db_index=True
     )
+
+    class BarcodeSource(models.TextChoices):
+        FILLED = 'FILLED', 'Filled'
+        GENERATED = 'GENERATED', 'Generated'
+
+    class BarcodeStatus(models.TextChoices):
+        FILLED = 'FILLED', 'Filled'
+        GENERATED = 'GENERATED', 'Generated'
+        PRINTED = 'PRINTED', 'Printed'
+
+    barcode_source = models.CharField(
+        max_length=20,
+        choices=BarcodeSource.choices,
+        default=BarcodeSource.GENERATED,
+        db_index=True,
+    )
+    barcode_status = models.CharField(
+        max_length=20,
+        choices=BarcodeStatus.choices,
+        default=BarcodeStatus.GENERATED,
+        db_index=True,
+    )
+    printed_at = models.DateTimeField(null=True, blank=True)
     size = models.CharField(max_length=50)
     color = models.CharField(max_length=50)
-    price = models.DecimalField(max_digits=12, decimal_places=2)
-    cost = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name='Price (ERN)',
+        help_text='Retail price in ERN',
+    )
+    cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0.00,
+        verbose_name='Cost (ERN)',
+        help_text='Unit cost in ERN',
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -145,10 +236,20 @@ class Variant(models.Model):
         verbose_name_plural = 'Variants'
 
     def save(self, *args, **kwargs):
+        creating = self._state.adding
         if not self.sku:
             self.sku = self.generate_sku()
-        if not self.barcode:
+        provided_barcode = bool((self.barcode or '').strip())
+        if not provided_barcode:
             self.barcode = self.generate_barcode()
+            if creating:
+                self.barcode_source = self.BarcodeSource.GENERATED
+                self.barcode_status = self.BarcodeStatus.GENERATED
+                self.printed_at = None
+        elif creating:
+            self.barcode_source = self.BarcodeSource.FILLED
+            self.barcode_status = self.BarcodeStatus.FILLED
+            self.printed_at = None
         super().save(*args, **kwargs)
 
     def generate_sku(self):
@@ -268,6 +369,7 @@ class SyncEvent(models.Model):
     class Status(models.TextChoices):
         PENDING = 'PENDING', 'Pending'
         PROCESSED = 'PROCESSED', 'Processed'
+        SKIPPED = 'SKIPPED', 'Skipped'
         CONFLICT = 'CONFLICT', 'Conflict'
         FAILED = 'FAILED', 'Failed'
 
@@ -382,13 +484,15 @@ class StockLedgerEntry(models.Model):
         max_digits=12,
         decimal_places=2,
         default=0.00,
-        help_text='Selling price per unit snapshot at time of transaction'
+        verbose_name='Unit price (ERN)',
+        help_text='Selling price per unit snapshot at time of transaction, in ERN',
     )
     unit_cost = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         default=0.00,
-        help_text='Cost price per unit snapshot at time of transaction'
+        verbose_name='Unit cost (ERN)',
+        help_text='Cost price per unit snapshot at time of transaction, in ERN',
     )
     reason = models.CharField(
         max_length=50,
@@ -458,6 +562,7 @@ class Sale(models.Model):
         CASH   = 'CASH',   'Cash'
         CARD   = 'CARD',   'Card'
         MOBILE = 'MOBILE', 'Mobile Money'
+        CREDIT = 'CREDIT', 'Credit'
         MIXED  = 'MIXED',  'Mixed'
         OTHER  = 'OTHER',  'Other'
 
@@ -507,14 +612,46 @@ class Sale(models.Model):
         default=Status.COMPLETED,
         db_index=True
     )
-    # Monetary summary (all in the store's local currency)
-    subtotal        = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    discount_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    tax_amount      = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    total_amount    = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    # Monetary summary (all amounts in ERN)
+    subtotal        = models.DecimalField(max_digits=14, decimal_places=2, default=0, verbose_name='Subtotal (ERN)')
+    discount_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0, verbose_name='Discount (ERN)')
+    tax_rate_percent = models.DecimalField(
+        max_digits=6, decimal_places=3, default=0,
+        help_text='Tax rate applied at time of sale; not recalculated if admin rate changes.',
+    )
+    tax_amount      = models.DecimalField(max_digits=14, decimal_places=2, default=0, verbose_name='Tax (ERN)')
+    total_amount    = models.DecimalField(max_digits=14, decimal_places=2, default=0, verbose_name='Total (ERN)')
+    amount_paid = models.DecimalField(max_digits=14, decimal_places=2, default=0, verbose_name='Amount paid (ERN)')
+    amount_on_credit = models.DecimalField(max_digits=14, decimal_places=2, default=0, verbose_name='Amount on credit (ERN)')
+    credit_original_amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        verbose_name='Original credit (ERN)',
+        help_text='Credit issued at sale time in ERN; not reduced by later repayments.',
+    )
 
+    discount = models.ForeignKey(
+        'Discount',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sales',
+    )
+    discount_name = models.CharField(max_length=150, blank=True, default='')
+    discount_type = models.CharField(max_length=20, blank=True, default='')
+    discount_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    cashier = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sales',
+    )
     cashier_name  = models.CharField(max_length=150, blank=True, default='')
     customer_name = models.CharField(max_length=150, blank=True, default='')
+    customer_phone = models.CharField(max_length=40, blank=True, default='', db_index=True)
     notes         = models.TextField(blank=True, default='')
     created_at    = models.DateTimeField(auto_now_add=True)
     updated_at    = models.DateTimeField(auto_now=True)
@@ -555,16 +692,26 @@ class SaleItem(models.Model):
     quantity    = models.PositiveIntegerField(default=1)
     unit_price  = models.DecimalField(
         max_digits=12, decimal_places=2,
-        help_text='Selling price per unit at time of sale'
+        verbose_name='Unit price (ERN)',
+        help_text='Selling price per unit at time of sale, in ERN',
     )
     unit_cost   = models.DecimalField(
         max_digits=12, decimal_places=2, default=0,
-        help_text='Cost price per unit at time of sale (for margin calculation)'
+        verbose_name='Unit cost (ERN)',
+        help_text='Cost price per unit at time of sale, in ERN (for margin calculation)',
     )
-    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    discount = models.ForeignKey(
+        'Discount',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sale_items',
+    )
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name='Discount (ERN)')
     line_total  = models.DecimalField(
         max_digits=14, decimal_places=2,
-        help_text='(unit_price * quantity) - discount_amount'
+        verbose_name='Line total (ERN)',
+        help_text='(unit_price * quantity) - discount_amount, in ERN'
     )
     # Back-link to the ledger entry that reduced stock for this line
     ledger_entry = models.OneToOneField(
@@ -588,4 +735,143 @@ class SaleItem(models.Model):
             sku = self.variant.sku 
         else:
             sku = "xxx-xxx-xxxxx"
-        return f"{self.sale_id} × {sku} ×{self.quantity} @ {self.unit_price}"
+        return f"{self.sale_id} × {sku} ×{self.quantity} @ {format_ern(self.unit_price)}"
+
+
+class OrganizationSettings(models.Model):
+    """Singleton row for org-wide finance settings such as the current tax rate."""
+    singleton_id = models.PositiveSmallIntegerField(default=1, unique=True, editable=False)
+    tax_rate_percent = models.DecimalField(
+        max_digits=6,
+        decimal_places=3,
+        default=0,
+        help_text='Current VAT/sales tax percent. Historical sales keep their own snapshot.',
+    )
+    barcode_lookup_api_key = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='Barcode Lookup API key used when scanning SKUs at product creation.',
+    )
+    thermal_printer_host = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='ZPL printer host for admin label printing, e.g. 192.168.1.50 or 192.168.1.50:9100.',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Organization settings'
+        verbose_name_plural = 'Organization settings'
+
+    def save(self, *args, **kwargs):
+        self.singleton_id = 1
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'Tax {self.tax_rate_percent}%'
+
+    @classmethod
+    def load(cls):
+        obj, _created = cls.objects.get_or_create(singleton_id=1)
+        return obj
+
+
+class Discount(models.Model):
+    class Type(models.TextChoices):
+        PERCENT = 'PERCENT', 'Percent'
+        AMOUNT = 'AMOUNT', 'Fixed amount (ERN)'
+
+    class Source(models.TextChoices):
+        ADMIN = 'ADMIN', 'Admin'
+        POS_ADHOC = 'POS_ADHOC', 'POS ad-hoc'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=150)
+    discount_type = models.CharField(max_length=20, choices=Type.choices, default=Type.PERCENT)
+    value = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text='Percent value, or fixed amount in ERN when type is Fixed amount',
+    )
+    is_active = models.BooleanField(default=True, db_index=True)
+    source = models.CharField(max_length=20, choices=Source.choices, default=Source.ADMIN, db_index=True)
+    one_shot = models.BooleanField(
+        default=False,
+        help_text='If true, deactivate after the first sale that uses this discount.',
+    )
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='discounts',
+    )
+    created_by = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_discounts',
+    )
+    variants = models.ManyToManyField(
+        Variant,
+        blank=True,
+        related_name='discounts',
+        help_text='Empty means the discount applies to the whole sale.',
+    )
+    customer_name = models.CharField(max_length=150, blank=True, default='')
+    customer_phone = models.CharField(max_length=40, blank=True, default='', db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.name} ({self.discount_type} {self.value})'
+
+
+class CustomerAccount(models.Model):
+    phone = models.CharField(max_length=40, unique=True, db_index=True)
+    name = models.CharField(max_length=150, blank=True, default='')
+    balance = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        verbose_name='Balance (ERN)',
+        help_text='Outstanding credit balance in ERN',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['phone']
+
+    def __str__(self):
+        return f'{self.phone} ({format_ern(self.balance)})'
+
+
+class CreditPayment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name='credit_payments')
+    customer_phone = models.CharField(max_length=40, db_index=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Amount (ERN)')
+    received_by = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='credit_payments',
+    )
+    cashier_name = models.CharField(max_length=150, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    received_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-received_at']
+
+    def __str__(self):
+        return f'{format_ern(self.amount)} on {self.sale_id}'

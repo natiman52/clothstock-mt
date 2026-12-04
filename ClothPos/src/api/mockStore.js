@@ -25,6 +25,8 @@ function seedCatalog() {
       cost: '18.00',
       quantityOnHand: 12,
       isActive: true,
+      barcodeSource: 'GENERATED',
+      barcodeStatus: 'GENERATED',
     },
     {
       id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -40,6 +42,8 @@ function seedCatalog() {
       cost: '18.00',
       quantityOnHand: 8,
       isActive: true,
+      barcodeSource: 'GENERATED',
+      barcodeStatus: 'GENERATED',
     },
     {
       id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -55,6 +59,8 @@ function seedCatalog() {
       cost: '90.00',
       quantityOnHand: 3,
       isActive: true,
+      barcodeSource: 'GENERATED',
+      barcodeStatus: 'GENERATED',
     },
     {
       id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
@@ -70,6 +76,8 @@ function seedCatalog() {
       cost: '90.00',
       quantityOnHand: 0,
       isActive: true,
+      barcodeSource: 'GENERATED',
+      barcodeStatus: 'GENERATED',
     },
   ];
 }
@@ -80,15 +88,46 @@ function emptyCart() {
     itemCount: 0,
     subtotal: '0.00',
     discountAmount: '0.00',
+    taxRatePercent: '0',
     taxAmount: '0.00',
     totalAmount: '0.00',
+    discountId: null,
+    discountName: '',
+    discountType: '',
+    discountValue: '0.00',
+    isDiscounted: false,
+    appliedDiscount: null,
   };
+}
+
+function seedDiscounts() {
+  return [
+    {
+      id: 'disc-vip-10',
+      name: 'VIP Member 10%',
+      discountType: 'PERCENT',
+      value: '10.00',
+      isActive: true,
+      source: 'ADMIN',
+      oneShot: false,
+      createdByName: 'admin',
+      customerName: '',
+      customerPhone: '',
+      variantIds: [],
+    },
+  ];
 }
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed.discounts)) parsed.discounts = seedDiscounts();
+      if (!parsed.settings.taxRatePercent) parsed.settings.taxRatePercent = '0';
+      if (!parsed.settings.qzPrinterName) parsed.settings.qzPrinterName = '';
+      return parsed;
+    }
   } catch {
     /* ignore */
   }
@@ -103,8 +142,12 @@ function load() {
       lastAppliedSeq: 0,
       hasToken: false,
       initialized: false,
+      taxRatePercent: '0',
+      qzPrinterName: '',
     },
     catalog: seedCatalog(),
+    discounts: seedDiscounts(),
+    activeDiscountId: '',
     cart: [],
     sales: [],
     pending: 0,
@@ -133,13 +176,42 @@ function snapshot(state) {
     };
   });
   const subtotal = items.reduce((sum, line) => sum + Number(line.lineTotal), 0);
+  const applied = (state.discounts || []).find(
+    (d) => d.id === state.activeDiscountId && d.isActive,
+  ) || null;
+  let discountAmount = 0;
+  if (applied) {
+    const eligible = applied.variantIds?.length
+      ? items
+          .filter((l) => applied.variantIds.includes(l.variantId))
+          .reduce((s, l) => s + Number(l.lineTotal), 0)
+      : subtotal;
+    const val = Number(applied.value || 0);
+    if (applied.discountType === 'PERCENT') {
+      discountAmount = Math.min(eligible, Number(money((eligible * Math.min(100, val)) / 100)));
+    } else {
+      discountAmount = Math.min(eligible, val);
+    }
+  }
+  const taxRateStr = String(state.settings?.taxRatePercent || '0');
+  const taxRate = Math.max(0, Number(taxRateStr || 0));
+  const taxable = Math.max(0, subtotal - discountAmount);
+  const taxAmount = Number(money((taxable * taxRate) / 100));
+  const totalAmount = taxable + taxAmount;
   return {
     items,
     itemCount: items.reduce((sum, line) => sum + line.quantity, 0),
     subtotal: money(subtotal),
-    discountAmount: '0.00',
-    taxAmount: '0.00',
-    totalAmount: money(subtotal),
+    discountAmount: money(discountAmount),
+    taxRatePercent: taxRateStr,
+    taxAmount: money(taxAmount),
+    totalAmount: money(totalAmount),
+    discountId: applied?.id || null,
+    discountName: applied?.name || '',
+    discountType: applied?.discountType || '',
+    discountValue: applied?.value || '0.00',
+    isDiscounted: discountAmount > 0 || Boolean(applied),
+    appliedDiscount: applied,
   };
 }
 
@@ -335,16 +407,65 @@ export async function mockInvoke(command, args = {}) {
       return snapshot(state);
     case 'cart_clear':
       state.cart = [];
+      state.activeDiscountId = '';
       save(state);
       return snapshot(state);
+    case 'list_discounts':
+      return (state.discounts || []).filter((d) => d.isActive);
+    case 'cart_apply_discount':
+      if (!args.discountId) {
+        state.activeDiscountId = '';
+      } else {
+        const found = (state.discounts || []).find((d) => d.id === args.discountId && d.isActive);
+        if (!found) throw new Error('Discount is not active.');
+        state.activeDiscountId = found.id;
+      }
+      save(state);
+      return snapshot(state);
+    case 'cart_create_adhoc_discount': {
+      const name = String(args.name || '').trim();
+      const discountType = String(args.discountType || 'PERCENT').toUpperCase();
+      const val = Number(args.value || 0);
+      if (!name) throw new Error('Discount name is required.');
+      if (val <= 0) throw new Error('Discount value must be greater than zero.');
+      if (discountType === 'PERCENT' && val > 100) throw new Error('Percentage cannot exceed 100%.');
+      const created = {
+        id: crypto.randomUUID(),
+        name,
+        discountType,
+        value: money(val),
+        isActive: true,
+        source: 'POS_ADHOC',
+        oneShot: Boolean(args.oneShot),
+        createdByName: state.settings.username || state.settings.cashierName || 'pos',
+        customerName: String(args.customerName || '').trim(),
+        customerPhone: String(args.customerPhone || '').trim(),
+        variantIds: Array.isArray(args.variantIds) ? args.variantIds : [],
+      };
+      state.discounts.unshift(created);
+      state.activeDiscountId = created.id;
+      save(state);
+      return snapshot(state);
+    }
     case 'checkout': {
       const cart = snapshot(state);
       if (!cart.items.length) throw new Error('Cart is empty. Scan or add a SKU before checkout.');
       const method = String(args.paymentMethod || 'CASH').toUpperCase();
       const total = Number(cart.totalAmount);
-      const tendered = args.amountTendered ? Number(args.amountTendered) : total;
-      if ((method === 'CASH' || method === 'MIXED') && tendered + 0.001 < total) {
-        throw new Error(`Payment failed: tendered ${money(tendered)} is less than total ${cart.totalAmount}.`);
+      let paid = args.amountPaid !== undefined && args.amountPaid !== null && String(args.amountPaid).trim() !== ''
+        ? Math.max(0, Number(args.amountPaid))
+        : (method === 'CREDIT' ? 0 : total);
+      if (paid > total) paid = total;
+      const onCredit = Number(money(Math.max(0, total - paid)));
+      const phone = String(args.customerPhone || '').trim();
+      if (onCredit > 0.001 && !phone) {
+        throw new Error('A customer phone number is required for credit sales.');
+      }
+      const tendered = args.amountTendered !== undefined && String(args.amountTendered).trim() !== ''
+        ? Number(args.amountTendered)
+        : paid;
+      if (method === 'CASH' && tendered + 0.001 < paid) {
+        throw new Error(`Payment failed: tendered ${money(tendered)} is less than amount due ${money(paid)}.`);
       }
       for (const line of cart.items) {
         const variant = state.catalog.find((v) => v.id === line.variantId);
@@ -353,6 +474,10 @@ export async function mockInvoke(command, args = {}) {
         }
         variant.quantityOnHand -= line.quantity;
       }
+      if (cart.appliedDiscount?.oneShot) {
+        const d = state.discounts.find((item) => item.id === cart.appliedDiscount.id);
+        if (d) d.isActive = false;
+      }
       const sale = {
         id: crypto.randomUUID(),
         receiptNumber: `POS-${Date.now()}`,
@@ -360,13 +485,22 @@ export async function mockInvoke(command, args = {}) {
         paymentMethod: method,
         status: 'COMPLETED',
         subtotal: cart.subtotal,
-        discountAmount: '0.00',
-        taxAmount: '0.00',
+        discountId: cart.discountId,
+        discountName: cart.discountName,
+        discountType: cart.discountType,
+        discountValue: cart.discountValue,
+        discountAmount: cart.discountAmount,
+        taxRatePercent: cart.taxRatePercent,
+        taxAmount: cart.taxAmount,
         totalAmount: cart.totalAmount,
         amountTendered: money(tendered),
-        changeDue: money(Math.max(0, tendered - total)),
+        changeDue: money(Math.max(0, tendered - paid)),
+        amountPaid: money(paid),
+        amountOnCredit: money(onCredit),
+        creditOriginalAmount: money(onCredit),
         cashierName: state.settings.cashierName,
         customerName: args.customerName || '',
+        customerPhone: phone,
         notes: args.notes || '',
         syncStatus: 'PENDING',
         itemCount: cart.itemCount,
@@ -384,12 +518,68 @@ export async function mockInvoke(command, args = {}) {
           discountAmount: line.discountAmount,
           lineTotal: line.lineTotal,
         })),
+        creditPayments: [],
       };
       state.sales.unshift(sale);
       state.cart = [];
+      state.activeDiscountId = '';
       state.pending += 1;
       save(state);
       return sale;
+    }
+    case 'record_credit_payment': {
+      const sale = state.sales.find((s) => s.id === args.saleId);
+      if (!sale) throw new Error('Sale not found.');
+      const payAmt = Number(args.amount || 0);
+      if (payAmt <= 0) throw new Error('Payment must be greater than zero.');
+      const outstanding = Number(sale.amountOnCredit || 0);
+      if (payAmt > outstanding + 0.001) throw new Error('Payment exceeds remaining credit balance.');
+      sale.amountOnCredit = money(Math.max(0, outstanding - payAmt));
+      sale.amountPaid = money(Number(sale.amountPaid || 0) + payAmt);
+      sale.creditPayments = sale.creditPayments || [];
+      sale.creditPayments.unshift({
+        id: crypto.randomUUID(),
+        saleId: sale.id,
+        customerPhone: sale.customerPhone,
+        amount: money(payAmt),
+        cashierName: state.settings.cashierName,
+        notes: String(args.notes || ''),
+        receivedAt: new Date().toISOString(),
+        syncStatus: 'PENDING',
+      });
+      state.pending += 1;
+      save(state);
+      return sale;
+    }
+    case 'list_generated_barcodes':
+      return state.catalog
+        .filter((v) => (v.barcodeSource || 'GENERATED') === 'GENERATED' && (v.barcodeStatus || 'GENERATED') === 'GENERATED' && v.barcode)
+        .map((v) => ({
+          id: v.id,
+          productName: v.productName,
+          sku: v.sku,
+          barcode: v.barcode,
+          size: v.size,
+          color: v.color,
+          price: v.price,
+        }));
+    case 'qz_certificate':
+      throw new Error('QZ Tray signing needs the installed ClothPos app signed in to ClothStock.');
+    case 'qz_sign':
+      throw new Error('QZ Tray signing needs the installed ClothPos app signed in to ClothStock.');
+    case 'install_qz_certificate':
+      throw new Error('Install the ClothPos app to write the QZ Tray certificate on this computer.');
+    case 'confirm_barcodes_printed': {
+      const ids = new Set(args.variantIds || []);
+      let count = 0;
+      state.catalog = state.catalog.map((v) => {
+        if (!ids.has(v.id) || v.barcodeStatus === 'PRINTED') return v;
+        count += 1;
+        return { ...v, barcodeStatus: 'PRINTED', printedAt: new Date().toISOString() };
+      });
+      state.pending += count ? 1 : 0;
+      save(state);
+      return count;
     }
     case 'list_sales':
       return state.sales;
@@ -419,6 +609,7 @@ export async function mockInvoke(command, args = {}) {
         pushed: state.sales.length,
         catalogImported: 0,
         errors: ['Browser preview cannot reach ClothStock. Run `npm run tauri dev` to sync.'],
+        skippedNotices: [],
         lastAppliedSeq: 0,
       };
     default:

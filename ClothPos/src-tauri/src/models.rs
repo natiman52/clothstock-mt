@@ -8,6 +8,10 @@ pub fn fmt_money(value: f64) -> String {
     format!("{:.2}", (value * 100.0).round() / 100.0)
 }
 
+pub fn round_money(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalSettings {
@@ -21,6 +25,9 @@ pub struct TerminalSettings {
     pub last_applied_seq: i64,
     pub has_token: bool,
     pub initialized: bool,
+    pub tax_rate_percent: String,
+    #[serde(default)]
+    pub qz_printer_name: String,
 }
 
 impl Default for TerminalSettings {
@@ -36,6 +43,8 @@ impl Default for TerminalSettings {
             last_applied_seq: 0,
             has_token: false,
             initialized: false,
+            tax_rate_percent: "0".into(),
+            qz_printer_name: String::new(),
         }
     }
 }
@@ -64,6 +73,25 @@ pub struct CatalogVariant {
     pub cost: String,
     pub quantity_on_hand: i64,
     pub is_active: bool,
+    #[serde(default)]
+    pub barcode_source: String,
+    #[serde(default)]
+    pub barcode_status: String,
+    #[serde(default)]
+    pub printed_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrintableBarcode {
+    pub id: String,
+    pub product_name: String,
+    pub sku: String,
+    pub barcode: String,
+    pub size: String,
+    pub color: String,
+    #[serde(default)]
+    pub price: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,13 +135,49 @@ pub struct CartLine {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DiscountRow {
+    pub id: String,
+    pub name: String,
+    pub discount_type: String,
+    pub value: String,
+    pub is_active: bool,
+    pub source: String,
+    pub one_shot: bool,
+    pub created_by_name: String,
+    pub customer_name: String,
+    pub customer_phone: String,
+    pub variant_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CartSnapshot {
     pub items: Vec<CartLine>,
     pub item_count: i64,
     pub subtotal: String,
     pub discount_amount: String,
+    pub tax_rate_percent: String,
     pub tax_amount: String,
     pub total_amount: String,
+    pub discount_id: Option<String>,
+    pub discount_name: String,
+    pub discount_type: String,
+    pub discount_value: String,
+    pub is_discounted: bool,
+    pub applied_discount: Option<DiscountRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreditPaymentRow {
+    pub id: String,
+    pub sale_id: String,
+    pub customer_phone: String,
+    pub amount: String,
+    pub cashier_name: String,
+    pub notes: String,
+    pub received_at: String,
+    pub sync_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,17 +206,27 @@ pub struct SaleRow {
     pub payment_method: String,
     pub status: String,
     pub subtotal: String,
+    pub discount_id: Option<String>,
+    pub discount_name: String,
+    pub discount_type: String,
+    pub discount_value: String,
     pub discount_amount: String,
+    pub tax_rate_percent: String,
     pub tax_amount: String,
     pub total_amount: String,
     pub amount_tendered: String,
     pub change_due: String,
+    pub amount_paid: String,
+    pub amount_on_credit: String,
+    pub credit_original_amount: String,
     pub cashier_name: String,
     pub customer_name: String,
+    pub customer_phone: String,
     pub notes: String,
     pub sync_status: String,
     pub item_count: i64,
     pub items: Vec<SaleItemRow>,
+    pub credit_payments: Vec<CreditPaymentRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -172,5 +246,6 @@ pub struct SyncResult {
     pub pushed: usize,
     pub catalog_imported: usize,
     pub errors: Vec<String>,
+    pub skipped_notices: Vec<String>,
     pub last_applied_seq: i64,
 }

@@ -10,6 +10,7 @@ export default function CheckoutPage() {
     selectedProductId,
     setSelectedProductId,
     cart,
+    discounts,
     checkoutOpen,
     completedSale,
     busy,
@@ -20,10 +21,12 @@ export default function CheckoutPage() {
     onQty,
     onRemove,
     onClear,
+    onApplyDiscount,
+    onCreateAdhocDiscount,
     onStartCheckout,
     onConfirmCheckout,
   } = useOutletContext();
-  console.log(products)
+
   return (
     <>
       <CheckoutView
@@ -33,12 +36,15 @@ export default function CheckoutPage() {
         selectedProductId={selectedProductId}
         setSelectedProductId={setSelectedProductId}
         cart={cart}
+        discounts={discounts}
         onQuery={onQuery}
         onScan={onScan}
         onAdd={onAdd}
         onQty={onQty}
         onRemove={onRemove}
         onClear={onClear}
+        onApplyDiscount={onApplyDiscount}
+        onCreateAdhocDiscount={onCreateAdhocDiscount}
         onPay={onStartCheckout}
       />
       {checkoutOpen && (
