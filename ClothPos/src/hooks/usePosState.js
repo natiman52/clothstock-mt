@@ -3,6 +3,18 @@ import { useLocation, useNavigate } from 'react-router';
 import { pos } from '../api/pos';
 import { useSyncStatus } from './useSyncStatus';
 
+const DIRECT_SALE_KEY = 'clothpos.directSaleMode';
+
+function readDirectSaleMode() {
+  try {
+    const raw = localStorage.getItem(DIRECT_SALE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 export default function usePosState({ setError, setNotice }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -17,8 +29,27 @@ export default function usePosState({ setError, setNotice }) {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [completedSale, setCompletedSale] = useState(null);
   const [selectedProductId, setSelectedProductId] = useState(null);
+  const [directSaleMode, setDirectSaleModeState] = useState(readDirectSaleMode);
+  const [scanToast, setScanToast] = useState(null);
   const scanRef = useRef(null);
   const searchTimer = useRef(null);
+  const scanBusyRef = useRef(false);
+  const scanPendingRef = useRef(null);
+  const directSaleRef = useRef(directSaleMode);
+
+  useEffect(() => {
+    directSaleRef.current = directSaleMode;
+  }, [directSaleMode]);
+
+  const setDirectSaleMode = useCallback((next) => {
+    const value = Boolean(next);
+    setDirectSaleModeState(value);
+    try {
+      localStorage.setItem(DIRECT_SALE_KEY, value ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const run = useCallback(async (command, args) => {
     try {
@@ -165,22 +196,71 @@ export default function usePosState({ setError, setNotice }) {
     );
   }, [catalog, query]);
 
+  const processBarcode = useCallback(async (raw, { fromForm = false } = {}) => {
+    const value = String(raw || '').trim();
+    if (!value) return;
+    setQuery('');
+    if (scanBusyRef.current) {
+      scanPendingRef.current = { value, fromForm };
+      return;
+    }
+    scanBusyRef.current = true;
+    try {
+      if (directSaleRef.current) {
+        try {
+          const sale = await pos('quick_sale', { query: value });
+          await refresh();
+          const sku = sale?.items?.[0]?.sku || value;
+          setScanToast({
+            tone: 'ok',
+            text: `Sold ${sku} · ${sale.receiptNumber}`,
+          });
+        } catch (error) {
+          setScanToast({
+            tone: 'error',
+            text: error?.message || `No SKU or barcode matched “${value}”.`,
+          });
+        }
+        return;
+      }
+      try {
+        const match = await pos('lookup_variant', { query: value });
+        if (match) {
+          const next = await pos('cart_add', { variantId: match.id, quantity: 1 });
+          setCart(next);
+          setScanToast({ tone: 'ok', text: `Added ${match.sku}` });
+          return;
+        }
+        if (fromForm) {
+          const results = await pos('search_catalog', { query: value });
+          setCatalog(results);
+        }
+        setScanToast({
+          tone: 'error',
+          text: `No SKU or barcode matched “${value}”.`,
+        });
+      } catch (error) {
+        setScanToast({
+          tone: 'error',
+          text: error?.message || String(error),
+        });
+      }
+    } finally {
+      scanBusyRef.current = false;
+      const pending = scanPendingRef.current;
+      scanPendingRef.current = null;
+      if (pending?.value) {
+        processBarcode(pending.value, { fromForm: pending.fromForm });
+      }
+    }
+  }, [refresh]);
+
   async function handleScan(event) {
     event.preventDefault();
     const value = query.trim();
     if (!value) return;
-    setError('');
-    const match = await run('lookup_variant', { query: value }).catch(() => null);
-    if (match) {
-      const next = await run('cart_add', { variantId: match.id, quantity: 1 });
-      setCart(next);
-      setQuery('');
-      setNotice(`Added ${match.sku}`);
-      return;
-    }
-    const results = await run('search_catalog', { query: value });
-    setCatalog(results);
-    if (!results.length) setError(`No SKU or barcode matched “${value}”.`);
+    await processBarcode(value, { fromForm: true });
+    setQuery('');
   }
 
   async function addVariant(variant) {
@@ -247,6 +327,7 @@ export default function usePosState({ setError, setNotice }) {
     const byId = new Map();
     for (const variant of filtered) {
       if (!variant.productId) continue;
+      if (Number(variant.quantityOnHand) <= 0) continue;
       if (!byId.has(variant.productId)) {
         byId.set(variant.productId, {
           id: variant.productId,
@@ -260,6 +341,12 @@ export default function usePosState({ setError, setNotice }) {
     }
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [filtered]);
+
+  useEffect(() => {
+    if (selectedProductId && !products.some((product) => product.id === selectedProductId)) {
+      setSelectedProductId(null);
+    }
+  }, [products, selectedProductId]);
 
   const selectedProduct = useMemo(
     () => products.find((product) => product.id === selectedProductId) || null,
@@ -285,8 +372,13 @@ export default function usePosState({ setError, setNotice }) {
     syncStatus,
     setCheckoutOpen,
     setCompletedSale,
+    directSaleMode,
+    setDirectSaleMode,
+    scanToast,
+    setScanToast,
     onQuery: handleSearchChange,
     onScan: handleScan,
+    onBarcodeScan: processBarcode,
     onAdd: addVariant,
     onQty: updateQty,
     onRemove: removeLine,

@@ -19,7 +19,6 @@ Note:- completed all required updates above this section now reqiures to update 
 	in the tauri app allow barcode scanning 
 
 
-#### 
-7) remove the button that takes to dashboard from nav bar and product detail and also remove Shipping & breakage guarantee from detail page
-8) remove men shoes and trouses as well as polices from nav bar should have home , featured ,shop , Abouts us(takes to navbar)
-9) add dashboard button to bottom bar
+#### Animations
+
+1) the page should start featuring a women then when scrolled should go to the hero section

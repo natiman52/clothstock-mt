@@ -13,8 +13,8 @@ import apiClient from '../api/client';
 import { formatApiError } from '../utils/apiError';
 import VariantRowsEditor, {
   emptyVariantRow,
-  filledVariantRows,
   optionKey,
+  stockedVariantRows,
   toVariantPayload,
   validateVariantRows,
 } from '../components/catalog/VariantRowsEditor';
@@ -392,7 +392,7 @@ export default function ProductDetailPage() {
           {showAddSku && (
             <div className="p-space-md border-b border-outline-variant/20 space-y-3 bg-surface-container-low/40">
               <p className="font-body-sm text-[12px] text-on-surface-variant">
-                New SKUs land in Central Storage. Quantity must be 1 or more. Size and color cannot match an existing variant.
+                New SKUs land in Central Storage. Leave quantity at 0 to skip a size/color. At least one row needs stock of 1 or more. Size and color cannot match an existing variant.
               </p>
               {skuError && (
                 <div className="rounded-lg bg-error-container text-on-error-container p-2 text-sm">{skuError}</div>
@@ -421,7 +421,7 @@ export default function ProductDetailPage() {
                   setSkuBusy(true);
                   setSkuError('');
                   try {
-                    for (const row of filledVariantRows(newSkuRows)) {
+                    for (const row of stockedVariantRows(newSkuRows)) {
                       await apiClient.post('/api/variants/', {
                         product: productId,
                         ...toVariantPayload(row),

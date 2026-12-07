@@ -91,7 +91,7 @@ export default function VariantMatrixBuilder({ rows, onGenerate }) {
     setNotice(
       result.skipped
         ? `Added ${result.added} rows. Skipped ${result.skipped} duplicate size/color pairs.`
-        : `Added ${result.added} rows. Fill Central Storage quantity on each row.`,
+        : `Added ${result.added} rows. Fill quantity only where you have stock; 0 is skipped.`,
     );
   }
 
@@ -110,7 +110,7 @@ export default function VariantMatrixBuilder({ rows, onGenerate }) {
       {open && (
         <div className="space-y-3">
           <p className="text-[12px] text-on-surface-variant">
-            Price and cost fill every generated row. Then enter quantity for Central Storage. Existing size/color pairs are kept.
+            Price and cost fill every generated row. Enter quantity only for SKUs you have in Central Storage. Leave others at 0 — they are skipped on save. Existing size/color pairs are kept.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-xs font-semibold uppercase tracking-wider">

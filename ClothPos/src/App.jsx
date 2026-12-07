@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { isTauri } from './api/pos';
 import SyncStatusBadge from './components/SyncStatusBadge';
+import useHidBarcodeScan from './hooks/useHidBarcodeScan';
 import usePosState from './hooks/usePosState';
 
 function ErrorBanner({ message, onDismiss }) {
@@ -23,7 +24,30 @@ export default function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const posState = usePosState({ setError, setNotice });
-  const { settings, syncStatus, busy, loading, onSync } = posState;
+  const {
+    settings,
+    syncStatus,
+    busy,
+    loading,
+    onSync,
+    checkoutOpen,
+    directSaleMode,
+    setDirectSaleMode,
+    scanToast,
+    setScanToast,
+    onBarcodeScan,
+  } = posState;
+
+  useHidBarcodeScan({
+    enabled: !loading && !checkoutOpen,
+    onScan: onBarcodeScan,
+  });
+
+  useEffect(() => {
+    if (!scanToast) return undefined;
+    const timer = window.setTimeout(() => setScanToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [scanToast, setScanToast]);
 
   if (loading) {
     return (
@@ -115,10 +139,36 @@ export default function App() {
               </span>
             )}
           </div>
-          <SyncStatusBadge status={syncStatus} busy={busy} onSync={onSync} />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDirectSaleMode(!directSaleMode)}
+              className={`h-9 px-3 rounded-lg font-label-sm font-semibold tracking-wide border cursor-pointer ${
+                directSaleMode
+                  ? 'bg-[#047857] text-white border-[#047857]'
+                  : 'bg-surface-container text-on-surface border-outline-variant/50'
+              }`}
+              title={directSaleMode ? 'Scan records a sale immediately' : 'Scan adds the SKU to the cart'}
+            >
+              Direct Sale: {directSaleMode ? 'ON' : 'OFF'}
+            </button>
+            <SyncStatusBadge status={syncStatus} busy={busy} onSync={onSync} />
+          </div>
         </header>
 
         <main className="mt-10 flex-1 pt-14 p-3 sm:p-space-lg max-w-[1600px] w-full mx-auto space-y-space-md">
+          {scanToast && (
+            <div
+              className={`p-space-sm rounded-lg font-body-sm ${
+                scanToast.tone === 'error'
+                  ? 'bg-error-container text-on-error-container'
+                  : 'bg-[#ecfdf5] text-[#047857]'
+              }`}
+              role="status"
+            >
+              {scanToast.text}
+            </div>
+          )}
           <ErrorBanner message={error} onDismiss={() => setError('')} />
           {notice && (
             <div className="bg-[#ecfdf5] text-[#047857] p-space-sm rounded-lg font-body-sm">{notice}</div>

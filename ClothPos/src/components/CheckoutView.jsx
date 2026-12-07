@@ -229,6 +229,7 @@ export default function CheckoutView({
             <input
               ref={scanRef}
               value={query}
+              data-scan-catcher="1"
               onChange={(e) => onQuery(e.target.value)}
               placeholder="Scan or type SKU / barcode / style"
               className="w-full h-12 pl-11 pr-3 bg-surface-container-low rounded-lg font-body-lg text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/40"

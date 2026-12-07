@@ -73,7 +73,7 @@ def _normalize_option(value, label):
 
 
 class NestedVariantCreateSerializer(serializers.ModelSerializer):
-    initial_quantity = serializers.IntegerField(min_value=1)
+    initial_quantity = serializers.IntegerField(min_value=0, required=False, default=0)
 
     class Meta:
         model = Variant
@@ -104,8 +104,10 @@ class NestedVariantCreateSerializer(serializers.ModelSerializer):
         return _normalize_option(value, 'Color')
 
     def validate_initial_quantity(self, value):
-        if value < 1:
-            raise serializers.ValidationError('Initial quantity cannot be zero.')
+        if value is None:
+            return 0
+        if value < 0:
+            raise serializers.ValidationError('Initial quantity cannot be negative.')
         return value
 
 
@@ -405,12 +407,9 @@ class ProductSerializer(serializers.ModelSerializer):
         from .stocking import option_key
 
         if self.instance is None:
-            variants = attrs.get('variants') or []
-            if not variants:
-                raise serializers.ValidationError({
-                    'variants': 'Add at least one size and color with initial stock of 1 or more.',
-                })
+            variants = list(attrs.get('variants') or [])
             seen = set()
+            stocked = []
             for row in variants:
                 key = option_key(row.get('size'), row.get('color'))
                 if key in seen:
@@ -418,6 +417,14 @@ class ProductSerializer(serializers.ModelSerializer):
                         'variants': 'Each size and color pair must be unique. Similar variants are not allowed.',
                     })
                 seen.add(key)
+                qty = int(row.get('initial_quantity') or 0)
+                if qty >= 1:
+                    stocked.append(row)
+            if not stocked:
+                raise serializers.ValidationError({
+                    'variants': 'Enter quantity of 1 or more on at least one variant. Rows with 0 stock are skipped.',
+                })
+            attrs['variants'] = stocked
         return attrs
 
     def create(self, validated_data):

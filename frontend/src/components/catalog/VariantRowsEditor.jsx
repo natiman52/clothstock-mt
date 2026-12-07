@@ -24,27 +24,44 @@ export function filledVariantRows(rows) {
   ));
 }
 
+export function variantRowQuantity(row) {
+  const raw = row?.initial_quantity;
+  if (raw === '' || raw == null) return 0;
+  return Number(raw);
+}
+
+export function stockedVariantRows(rows) {
+  return filledVariantRows(rows).filter((row) => {
+    const qty = variantRowQuantity(row);
+    return Number.isInteger(qty) && qty >= 1;
+  });
+}
+
 export function validateVariantRows(rows, existingKeys = []) {
   const activeRows = filledVariantRows(rows);
   if (!activeRows.length) {
-    return 'Add at least one size and color with initial stock of 1 or more.';
+    return 'Add at least one size and color. Enter stock of 1 or more on variants you have; quantity 0 is skipped.';
   }
   const seen = new Set(existingKeys.map((key) => String(key)));
   for (const row of activeRows) {
     const size = String(row.size || '').trim();
     const color = String(row.color || '').trim();
-    const qty = Number(row.initial_quantity);
+    const raw = row.initial_quantity;
+    const qty = variantRowQuantity(row);
     if (!size || !color) {
       return 'Size and color are required for every variant.';
     }
-    if (!Number.isInteger(qty) || qty < 1) {
-      return 'Initial quantity cannot be zero. Enter 1 or more for each variant.';
+    if (raw !== '' && raw != null && (!Number.isInteger(qty) || qty < 0)) {
+      return 'Quantity must be a whole number of 0 or more. Rows with 0 stock are skipped.';
     }
     const key = optionKey(size, color);
     if (seen.has(key)) {
       return `A similar variant already exists for ${size} / ${color}. Size and color must be unique.`;
     }
     seen.add(key);
+  }
+  if (!stockedVariantRows(rows).length) {
+    return 'Enter quantity of 1 or more on at least one variant. Rows with 0 or empty stock are not created.';
   }
   return '';
 }
@@ -103,7 +120,7 @@ export default function VariantRowsEditor({ rows, onChange, existingKeys = [] })
                     <input className={`${CELL} font-mono`} type="number" min="0" step="0.01" value={row.cost} placeholder="0.00" onChange={(e) => updateRow(row.key, { cost: e.target.value })} />
                   </td>
                   <td className="p-2 w-24">
-                    <input className={`${CELL} font-mono`} type="number" min="1" step="1" value={row.initial_quantity} onChange={(e) => updateRow(row.key, { initial_quantity: e.target.value })} />
+                    <input className={`${CELL} font-mono`} type="number" min="0" step="1" placeholder="0" value={row.initial_quantity} onChange={(e) => updateRow(row.key, { initial_quantity: e.target.value })} />
                   </td>
                   <td className="p-2">
                     <input className={`${CELL} font-mono`} value={row.sku} placeholder="Auto" onChange={(e) => updateRow(row.key, { sku: e.target.value.toUpperCase() })} />

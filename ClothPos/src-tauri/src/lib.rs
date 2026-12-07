@@ -45,6 +45,7 @@ pub fn run() {
             commands::browse_categories,
             commands::get_cart,
             commands::cart_add,
+            commands::quick_sale,
             commands::cart_update_qty,
             commands::cart_remove,
             commands::cart_clear,

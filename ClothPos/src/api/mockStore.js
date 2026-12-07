@@ -215,6 +215,95 @@ function snapshot(state) {
   };
 }
 
+function findVariant(state, query) {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  return (
+    state.catalog.find((v) => v.barcode === q || v.sku.toLowerCase() === q.toLowerCase()) || null
+  );
+}
+
+function performCheckout(state, args = {}) {
+  const cart = snapshot(state);
+  if (!cart.items.length) throw new Error('Cart is empty. Scan or add a SKU before checkout.');
+  const method = String(args.paymentMethod || 'CASH').toUpperCase();
+  const total = Number(cart.totalAmount);
+  let paid = args.amountPaid !== undefined && args.amountPaid !== null && String(args.amountPaid).trim() !== ''
+    ? Math.max(0, Number(args.amountPaid))
+    : (method === 'CREDIT' ? 0 : total);
+  if (paid > total) paid = total;
+  const onCredit = Number(money(Math.max(0, total - paid)));
+  const phone = String(args.customerPhone || '').trim();
+  if (onCredit > 0.001 && !phone) {
+    throw new Error('A customer phone number is required for credit sales.');
+  }
+  const tendered = args.amountTendered !== undefined && String(args.amountTendered).trim() !== ''
+    ? Number(args.amountTendered)
+    : paid;
+  if (method === 'CASH' && tendered + 0.001 < paid) {
+    throw new Error(`Payment failed: tendered ${money(tendered)} is less than amount due ${money(paid)}.`);
+  }
+  for (const line of cart.items) {
+    const variant = state.catalog.find((v) => v.id === line.variantId);
+    if (!variant || line.quantity > variant.quantityOnHand) {
+      throw new Error(`Out of stock at checkout: ${line.sku}.`);
+    }
+    variant.quantityOnHand -= line.quantity;
+  }
+  if (cart.appliedDiscount?.oneShot) {
+    const d = state.discounts.find((item) => item.id === cart.appliedDiscount.id);
+    if (d) d.isActive = false;
+  }
+  const sale = {
+    id: crypto.randomUUID(),
+    receiptNumber: `POS-${Date.now()}`,
+    soldAt: new Date().toISOString(),
+    paymentMethod: method,
+    status: 'COMPLETED',
+    subtotal: cart.subtotal,
+    discountId: cart.discountId,
+    discountName: cart.discountName,
+    discountType: cart.discountType,
+    discountValue: cart.discountValue,
+    discountAmount: cart.discountAmount,
+    taxRatePercent: cart.taxRatePercent,
+    taxAmount: cart.taxAmount,
+    totalAmount: cart.totalAmount,
+    amountTendered: money(tendered),
+    changeDue: money(Math.max(0, tendered - paid)),
+    amountPaid: money(paid),
+    amountOnCredit: money(onCredit),
+    creditOriginalAmount: money(onCredit),
+    cashierName: state.settings.cashierName,
+    customerName: args.customerName || '',
+    customerPhone: phone,
+    notes: args.notes || '',
+    syncStatus: 'PENDING',
+    itemCount: cart.itemCount,
+    items: cart.items.map((line, idx) => ({
+      id: idx + 1,
+      saleId: '',
+      variantId: line.variantId,
+      sku: line.sku,
+      productName: line.productName,
+      size: line.size,
+      color: line.color,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      unitCost: '0.00',
+      discountAmount: line.discountAmount,
+      lineTotal: line.lineTotal,
+    })),
+    creditPayments: [],
+  };
+  state.sales.unshift(sale);
+  state.cart = [];
+  state.activeDiscountId = '';
+  state.pending += 1;
+  save(state);
+  return sale;
+}
+
 export async function mockInvoke(command, args = {}) {
   const state = load();
   switch (command) {
@@ -274,12 +363,8 @@ export async function mockInvoke(command, args = {}) {
       if (!state.catalog.length) state.catalog = seedCatalog();
       save(state);
       return state.catalog.length;
-    case 'lookup_variant': {
-      const q = String(args.query || '').trim();
-      return (
-        state.catalog.find((v) => v.barcode === q || v.sku.toLowerCase() === q.toLowerCase()) || null
-      );
-    }
+    case 'lookup_variant':
+      return findVariant(state, args.query);
     case 'search_catalog': {
       const q = String(args.query || '').trim().toLowerCase();
       if (!q) return state.catalog;
@@ -447,85 +532,43 @@ export async function mockInvoke(command, args = {}) {
       save(state);
       return snapshot(state);
     }
-    case 'checkout': {
-      const cart = snapshot(state);
-      if (!cart.items.length) throw new Error('Cart is empty. Scan or add a SKU before checkout.');
-      const method = String(args.paymentMethod || 'CASH').toUpperCase();
-      const total = Number(cart.totalAmount);
-      let paid = args.amountPaid !== undefined && args.amountPaid !== null && String(args.amountPaid).trim() !== ''
-        ? Math.max(0, Number(args.amountPaid))
-        : (method === 'CREDIT' ? 0 : total);
-      if (paid > total) paid = total;
-      const onCredit = Number(money(Math.max(0, total - paid)));
-      const phone = String(args.customerPhone || '').trim();
-      if (onCredit > 0.001 && !phone) {
-        throw new Error('A customer phone number is required for credit sales.');
+    case 'checkout':
+      return performCheckout(state, args);
+    case 'quick_sale': {
+      const q = String(args.query || '').trim();
+      if (!q) throw new Error('Scan a barcode or SKU.');
+      const variant = findVariant(state, q);
+      if (!variant) throw new Error(`No SKU or barcode matched “${q}”.`);
+      if (!variant.isActive) throw new Error('This SKU is inactive and cannot be sold.');
+      if (Number(variant.quantityOnHand) < 1) {
+        throw new Error(`Out of stock: ${variant.sku} has 0 on hand.`);
       }
-      const tendered = args.amountTendered !== undefined && String(args.amountTendered).trim() !== ''
-        ? Number(args.amountTendered)
-        : paid;
-      if (method === 'CASH' && tendered + 0.001 < paid) {
-        throw new Error(`Payment failed: tendered ${money(tendered)} is less than amount due ${money(paid)}.`);
-      }
-      for (const line of cart.items) {
-        const variant = state.catalog.find((v) => v.id === line.variantId);
-        if (!variant || line.quantity > variant.quantityOnHand) {
-          throw new Error(`Out of stock at checkout: ${line.sku}.`);
-        }
-        variant.quantityOnHand -= line.quantity;
-      }
-      if (cart.appliedDiscount?.oneShot) {
-        const d = state.discounts.find((item) => item.id === cart.appliedDiscount.id);
-        if (d) d.isActive = false;
-      }
-      const sale = {
-        id: crypto.randomUUID(),
-        receiptNumber: `POS-${Date.now()}`,
-        soldAt: new Date().toISOString(),
-        paymentMethod: method,
-        status: 'COMPLETED',
-        subtotal: cart.subtotal,
-        discountId: cart.discountId,
-        discountName: cart.discountName,
-        discountType: cart.discountType,
-        discountValue: cart.discountValue,
-        discountAmount: cart.discountAmount,
-        taxRatePercent: cart.taxRatePercent,
-        taxAmount: cart.taxAmount,
-        totalAmount: cart.totalAmount,
-        amountTendered: money(tendered),
-        changeDue: money(Math.max(0, tendered - paid)),
-        amountPaid: money(paid),
-        amountOnCredit: money(onCredit),
-        creditOriginalAmount: money(onCredit),
-        cashierName: state.settings.cashierName,
-        customerName: args.customerName || '',
-        customerPhone: phone,
-        notes: args.notes || '',
-        syncStatus: 'PENDING',
-        itemCount: cart.itemCount,
-        items: cart.items.map((line, idx) => ({
-          id: idx + 1,
-          saleId: '',
-          variantId: line.variantId,
-          sku: line.sku,
-          productName: line.productName,
-          size: line.size,
-          color: line.color,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          unitCost: '0.00',
-          discountAmount: line.discountAmount,
-          lineTotal: line.lineTotal,
-        })),
-        creditPayments: [],
-      };
-      state.sales.unshift(sale);
-      state.cart = [];
+      const savedCart = state.cart.map((line) => ({ ...line }));
+      const savedDiscount = state.activeDiscountId;
+      state.cart = [{
+        variantId: variant.id,
+        productName: variant.productName,
+        sku: variant.sku,
+        quantity: 1,
+        unitPrice: variant.price,
+        discountAmount: '0.00',
+      }];
       state.activeDiscountId = '';
-      state.pending += 1;
-      save(state);
-      return sale;
+      try {
+        const sale = performCheckout(state, {
+          paymentMethod: 'CASH',
+          notes: 'Direct sale',
+        });
+        state.cart = savedCart;
+        state.activeDiscountId = savedDiscount;
+        save(state);
+        return sale;
+      } catch (error) {
+        state.cart = savedCart;
+        state.activeDiscountId = savedDiscount;
+        save(state);
+        throw error;
+      }
     }
     case 'record_credit_payment': {
       const sale = state.sales.find((s) => s.id === args.saleId);

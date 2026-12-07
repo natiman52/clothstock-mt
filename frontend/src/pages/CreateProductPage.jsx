@@ -5,8 +5,8 @@ import apiClient from '../api/client';
 import { formatApiError } from '../utils/apiError';
 import VariantRowsEditor, {
   emptyVariantRow,
-  filledVariantRows,
   optionKey,
+  stockedVariantRows,
   toVariantPayload,
   validateVariantRows,
 } from '../components/catalog/VariantRowsEditor';
@@ -56,7 +56,7 @@ export default function CreateProductPage() {
         name: productData.name.trim(),
         description: productData.description.trim(),
         is_active: productData.is_active,
-        variants: filledVariantRows(variantRows).map(toVariantPayload),
+        variants: stockedVariantRows(variantRows).map(toVariantPayload),
       };
       if (productData.style_code.trim()) {
         payload.style_code = productData.style_code.trim().toUpperCase();
@@ -104,7 +104,7 @@ export default function CreateProductPage() {
               Register Product Style
             </h1>
             <p className="font-body-sm text-body-sm text-on-surface-variant">
-              Create the style, its size/color SKUs, and initial Central Storage stock in one step. Quantity cannot be zero. Matching size and color is not allowed.
+              Create the style, its size/color SKUs, and initial Central Storage stock in one step. Fill quantities only for variants you have; rows with 0 stock are skipped. Matching size and color is not allowed.
             </p>
           </div>
         </div>
@@ -224,7 +224,7 @@ export default function CreateProductPage() {
               2. Variants and initial stock
             </h2>
             <p className="font-label-sm text-[11px] text-on-surface-variant">
-              Scan an existing product label to add a size/color row, or generate a grid for new internal barcodes.
+              Scan an existing product label to add a size/color row, or generate a grid for new internal barcodes. Leave quantity empty or 0 for sizes/colors you do not stock.
             </p>
           </div>
           <ScanToAdd

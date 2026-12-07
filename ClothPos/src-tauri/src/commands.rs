@@ -502,6 +502,105 @@ pub fn cart_add(
     load_cart(&db)
 }
 
+fn restore_cart_items(
+    db: &rusqlite::Connection,
+    items: &[CartLine],
+    discount_id: &str,
+) -> PosResult<()> {
+    db.execute("DELETE FROM cart_items", [])?;
+    for line in items {
+        db.execute(
+            "INSERT INTO cart_items (variant_id, quantity, unit_price, discount_amount)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                line.variant_id,
+                line.quantity,
+                line.unit_price,
+                line.discount_amount
+            ],
+        )?;
+    }
+    set_setting(db, "active_discount_id", discount_id)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn quick_sale(state: State<DbState>, query: String) -> PosResult<SaleRow> {
+    let q = query.trim().to_string();
+    if q.is_empty() {
+        return Err(PosError::msg("Scan a barcode or SKU."));
+    }
+
+    let saved_items;
+    let saved_discount;
+    {
+        let db = conn(&state);
+        let sql = format!(
+            "{VARIANT_SELECT}
+             WHERE {ACTIVE_CATALOG} AND (v.barcode = ?1 OR v.sku = ?1 COLLATE NOCASE)
+             LIMIT 1"
+        );
+        let variant = db
+            .query_row(&sql, params![q], map_variant)
+            .optional()?
+            .ok_or_else(|| PosError::msg(format!("No SKU or barcode matched “{q}”.")))?;
+
+        if !variant.is_active {
+            return Err(PosError::msg("This SKU is inactive and cannot be sold."));
+        }
+        let product_active: i64 = db
+            .query_row(
+                "SELECT COALESCE(is_active, 1) FROM products WHERE id = ?1",
+                params![variant.product_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(1);
+        if product_active != 1 {
+            return Err(PosError::msg(
+                "This product is deactivated and cannot be sold.",
+            ));
+        }
+        if variant.quantity_on_hand < 1 {
+            return Err(PosError::msg(format!(
+                "Out of stock: {} has 0 on hand.",
+                variant.sku
+            )));
+        }
+
+        let saved = load_cart(&db)?;
+        saved_items = saved.items;
+        saved_discount = get_setting(&db, "active_discount_id")?;
+        db.execute("DELETE FROM cart_items", [])?;
+        set_setting(&db, "active_discount_id", "")?;
+        db.execute(
+            "INSERT INTO cart_items (variant_id, quantity, unit_price, discount_amount)
+             VALUES (?1, 1, ?2, '0.00')",
+            params![variant.id, variant.price],
+        )?;
+    }
+
+    let result = checkout(
+        state.clone(),
+        "CASH".into(),
+        String::new(),
+        None,
+        String::new(),
+        None,
+        "Direct sale".into(),
+    );
+    {
+        let db = conn(&state);
+        if let Err(err) = restore_cart_items(&db, &saved_items, &saved_discount) {
+            let _ = log_action(
+                &db,
+                "QUICK_SALE_CART_RESTORE",
+                &serde_json::json!({ "error": err.to_string() }),
+            );
+        }
+    }
+    result
+}
+
 #[tauri::command]
 pub fn cart_update_qty(
     state: State<DbState>,
