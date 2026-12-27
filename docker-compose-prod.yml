@@ -42,8 +42,8 @@ services:
     ports:
       - "${BACKEND_PORT:-8001}:8001"
     volumes:
-      - /var/www/live.natiman.dev/staticfiles/:/app/staticfiles
-      - /var/www/live.natiman.dev/media/:/app/media
+      - /var/www/live.natiman.dev/staticfiles:/app/staticfiles
+      - /var/www/live.natiman.dev/media:/app/media
     depends_on:
       db:
         condition: service_healthy
