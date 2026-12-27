@@ -32,8 +32,6 @@ PY
 # celery-worker and celery-beat start concurrently (set RUN_MIGRATIONS=true on
 # the backend/web service only).
 if [ "$RUN_MIGRATIONS" = "true" ]; then
-    echo "Running migrations"
-    python manage.py makemigrations
     echo "Running database migrations..."
     python manage.py migrate --noinput
     echo "Collecting static assets..."

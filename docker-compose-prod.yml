@@ -1,16 +1,25 @@
 name: clothstock-prod
 
+
+x-backend-env: &backend-env
+  DEBUG: ${DEBUG}
+  MYSQL_DATABASE: ${MYSQL_DATABASE}
+  MYSQL_ROOT_USER: ${MYSQL_USER}
+  MYSQL_USER: ${MYSQL_USER}
+  MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+  MYSQL_HOST: "db"
+  DB_HOST: 'db'
+  MYSQL_PORT: ${MYSQL_PORT:-3306}
+  VITE_API_URL: ${VITE_API_URL}
+  BARCODE_LOOKUP_API_KEY: ${BARCODE_LOOKUP_API_KEY:-}
+  QZ_KEY_PASSWORD: ${QZ_KEY_PASSWORD:-1234}
+
 services:
   db:
     image: mysql:8.0
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-}
-      MYSQL_USER: ${MYSQL_USER:- }
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:- }
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:- }
+      <<: *backend-env
     volumes:
       - mysql_prod_data:/var/lib/mysql
     healthcheck:
@@ -28,17 +37,8 @@ services:
         VITE_API_URL: /
     restart: unless-stopped
     environment:
-      DEBUG: "False"
-      SECRET_KEY: ${SECRET_KEY:- SECRET_KEY}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:- }
-      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
-      CORS_ALLOW_ALL_ORIGINS: "False"
-      MYSQL_DATABASE: ${MYSQL_DATABASE:- }
-      MYSQL_ROOT_USER: ${MYSQL_USER:-}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:- }
-      MYSQL_HOST: db
-      MYSQL_PORT: "3306"
-      BARCODE_LOOKUP_API_KEY: ${BARCODE_LOOKUP_API_KEY:-}
+      <<: *backend-env
+      RUN_MIGRATIONS: "true"
     ports:
       - "${BACKEND_PORT:-8001}:8001"
     depends_on:
