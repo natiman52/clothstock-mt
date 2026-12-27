@@ -57,4 +57,4 @@ services:
 
 volumes:
   mysql_prod_data:
-    name: clothstock-prod-mysql
+    name: clothstock-dev-volume
