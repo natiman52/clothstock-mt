@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from '../context';
@@ -8,7 +9,17 @@ import RevenueTrendChart from '../components/charts/RevenueTrendChart';
 import ActionDonutChart from '../components/charts/ActionDonutChart';
 import TopProductsChart from '../components/charts/TopProductsChart';
 
+const ACTION_FALLBACKS = [
+  { reason: 'SALE', count: 0, units_impact: 0, monetary_impact: 0, icon: 'shopping_cart', badge_class: 'bg-error-container text-on-error-container' },
+  { reason: 'RETURN', count: 0, units_impact: 0, monetary_impact: 0, icon: 'assignment_return', badge_class: 'bg-amber-100 text-amber-800' },
+  { reason: 'RESTOCK', count: 0, units_impact: 0, monetary_impact: null, icon: 'add_circle', badge_class: 'bg-[#ecfdf5] text-[#047857]' },
+  { reason: 'SHRINKAGE', count: 0, units_impact: 0, monetary_impact: null, icon: 'remove_circle', badge_class: 'bg-error-container text-on-error-container' },
+  { reason: 'STOCKTAKE', count: 0, units_impact: 0, monetary_impact: null, icon: 'fact_check', badge_class: 'bg-secondary-fixed text-on-secondary-fixed' },
+  { reason: 'TRANSFER', count: 0, units_impact: 0, monetary_impact: null, icon: 'local_shipping', badge_class: 'bg-primary-fixed text-on-primary-fixed' },
+];
+
 export default function AnalyticsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeStore, activeStoreObj, setActiveStore } = useStore();
   const [dateRange, setDateRange] = useState('7d');
@@ -53,14 +64,10 @@ export default function AnalyticsPage() {
     ticket_total: 0.0,
   };
 
-  const actionsSummary = analyticsData?.actions_summary || [
-    { reason: 'SALE', label: 'Customer Sales', count: 0, units_impact: 0, monetary_impact: 0, icon: 'shopping_cart', badge_class: 'bg-error-container text-on-error-container' },
-    { reason: 'RETURN', label: 'Returns & Refunds', count: 0, units_impact: 0, monetary_impact: 0, icon: 'assignment_return', badge_class: 'bg-amber-100 text-amber-800' },
-    { reason: 'RESTOCK', label: 'Stock Inbound & Additions', count: 0, units_impact: 0, monetary_impact: null, icon: 'add_circle', badge_class: 'bg-[#ecfdf5] text-[#047857]' },
-    { reason: 'SHRINKAGE', label: 'Damage & Shrinkage Deductions', count: 0, units_impact: 0, monetary_impact: null, icon: 'remove_circle', badge_class: 'bg-error-container text-on-error-container' },
-    { reason: 'STOCKTAKE', label: 'Stocktake Audit Reconciliations', count: 0, units_impact: 0, monetary_impact: null, icon: 'fact_check', badge_class: 'bg-secondary-fixed text-on-secondary-fixed' },
-    { reason: 'TRANSFER', label: 'Location Transfers', count: 0, units_impact: 0, monetary_impact: null, icon: 'local_shipping', badge_class: 'bg-primary-fixed text-on-primary-fixed' },
-  ];
+  const actionsSummary = (analyticsData?.actions_summary || ACTION_FALLBACKS).map((act) => ({
+    ...act,
+    label: t(`analytics.reason.${act.reason}`, { defaultValue: act.label }),
+  }));
 
   const topProducts = analyticsData?.top_products || [];
   const topDiscounts = analyticsData?.top_discounts || [];
@@ -80,15 +87,15 @@ export default function AnalyticsPage() {
             {activeStore === 'storage' ? 'warehouse' : 'storefront'}
           </span>
           <span className="font-label-md text-label-md text-on-surface font-semibold">
-            Scope: <span className="text-primary">{activeStoreObj.name}</span>
+            {t('analytics.scope')} <span className="text-primary">{activeStoreObj.name}</span>
           </span>
           {activeStore !== 'all' && (
             <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-mono text-[10px] font-bold">
-              FILTERED
+              {t('analytics.filtered')}
             </span>
           )}
           <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-mono text-[10px] font-bold">
-            STOCK LEDGER AUDITED
+            {t('analytics.audited')}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -98,7 +105,7 @@ export default function AnalyticsPage() {
               onClick={() => setActiveStore('all')}
               className="text-[11px] font-label-sm text-on-surface-variant hover:text-primary transition-colors underline cursor-pointer"
             >
-              Reset to All Stores
+              {t('analytics.resetStores')}
             </button>
           )}
           <div className="relative inline-flex items-center">
@@ -107,11 +114,11 @@ export default function AnalyticsPage() {
               onChange={(e) => setDateRange(e.target.value)}
               className="appearance-none bg-surface-container-low text-on-surface font-label-md text-label-md py-1 pl-2.5 pr-7 rounded-lg shadow-xs focus:outline-none cursor-pointer border border-outline-variant/30 text-[12px]"
             >
-              <option value="7d">Last 7 Days</option>
-              <option value="30d">Last 30 Days</option>
-              <option value="mtd">Month to Date</option>
-              <option value="yesterday">Yesterday</option>
-              <option value="all">All-Time History</option>
+              <option value="7d">{t('analytics.range7d')}</option>
+              <option value="30d">{t('analytics.range30d')}</option>
+              <option value="mtd">{t('analytics.rangeMtd')}</option>
+              <option value="yesterday">{t('analytics.rangeYesterday')}</option>
+              <option value="all">{t('analytics.rangeAll')}</option>
             </select>
             <span className="material-symbols-outlined text-[15px] text-on-surface-variant absolute right-1.5 pointer-events-none">
               calendar_today
@@ -121,7 +128,7 @@ export default function AnalyticsPage() {
             type="button"
             onClick={() => refetch()}
             className="p-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface cursor-pointer"
-            title="Refresh statistics"
+            title={t('analytics.refresh')}
           >
             <span className="material-symbols-outlined text-[16px]">refresh</span>
           </button>
@@ -137,14 +144,14 @@ export default function AnalyticsPage() {
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-space-xs">
               <span className="font-label-sm text-label-sm font-bold uppercase tracking-wider">
-                Ledger Variance Discrepancy Alert
+                {t('analytics.alertTitle')}
               </span>
               <span className="font-label-sm text-[10px] font-mono font-bold bg-error text-on-error px-1.5 py-0.5 rounded">
-                REQUIRES AUDIT
+                {t('analytics.requiresAudit')}
               </span>
             </div>
             <p className="font-body-md text-body-sm sm:text-body-md mt-0.5 text-on-error-container">
-              {kpis.negative_skus_count} variant(s) have recorded negative physical balances in {activeStoreObj.name}.
+              {t('analytics.negativeVariants', { count: kpis.negative_skus_count, store: activeStoreObj.name })}
             </p>
           </div>
           <button
@@ -152,7 +159,7 @@ export default function AnalyticsPage() {
             onClick={() => navigate('/backend/inventory')}
             className="px-2.5 py-1 rounded bg-error text-on-error font-label-sm text-[11px] font-semibold shrink-0 cursor-pointer"
           >
-            Adjust Stock
+            {t('analytics.adjustStock')}
           </button>
         </div>
       )}
@@ -162,7 +169,7 @@ export default function AnalyticsPage() {
         {/* Net Revenue */}
         <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30">
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Net Sales Revenue</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.netRevenue')}</span>
             <span className="material-symbols-outlined text-primary text-[20px]">payments</span>
           </div>
           <div className="mt-2">
@@ -170,22 +177,22 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : formatCurrency(kpis.total_revenue)}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>Gross: {formatCurrency(kpis.gross_revenue)}</span>
+              <span>{t('analytics.gross', { amount: formatCurrency(kpis.gross_revenue) })}</span>
               {kpis.refunds_value > 0 && (
-                <span className="text-amber-800 font-bold">-{formatCurrency(kpis.refunds_value)} ref</span>
+                <span className="text-amber-800 font-bold">{t('analytics.refund', { amount: formatCurrency(kpis.refunds_value) })}</span>
               )}
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
-            <span>Avg Sale: {formatCurrency(kpis.avg_price)}</span>
-            <span>{kpis.net_units_sold} net units</span>
+            <span>{t('analytics.avgSale', { amount: formatCurrency(kpis.avg_price) })}</span>
+            <span>{t('analytics.netUnits', { count: kpis.net_units_sold })}</span>
           </div>
         </div>
 
         {/* Gross Profit & Margin */}
         <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30">
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Gross Profit &amp; Margin</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.grossProfit')}</span>
             <span className="material-symbols-outlined text-[#047857] text-[20px]">trending_up</span>
           </div>
           <div className="mt-2">
@@ -193,19 +200,19 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : formatCurrency(kpis.gross_profit)}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>COGS: {formatCurrency(kpis.cogs)}</span>
-              <span className="font-bold text-[#047857]">{kpis.profit_margin_pct}% Margin</span>
+              <span>{t('analytics.cogs', { amount: formatCurrency(kpis.cogs) })}</span>
+              <span className="font-bold text-[#047857]">{t('analytics.margin', { value: kpis.profit_margin_pct })}</span>
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 font-label-sm text-[10px] font-mono text-outline">
-            Snapshotted cost price calculation
+            {t('analytics.costNote')}
           </div>
         </div>
 
         {/* Inventory Valuation */}
         <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30">
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Inventory Valuation</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.valuation')}</span>
             <span className="material-symbols-outlined text-secondary text-[20px]">inventory_2</span>
           </div>
           <div className="mt-2">
@@ -213,14 +220,14 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : formatCurrency(kpis.valuation)}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>{kpis.total_stock_units} Units On Hand</span>
-              <span>{kpis.active_styles_count} Styles</span>
+              <span>{t('analytics.unitsOnHand', { count: kpis.total_stock_units })}</span>
+              <span>{t('analytics.styles', { count: kpis.active_styles_count })}</span>
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
-            <span>Physical balance in scope</span>
+            <span>{t('analytics.physicalBalance')}</span>
             <span className={kpis.negative_skus_count > 0 ? 'text-error font-bold' : 'text-[#047857]'}>
-              {kpis.negative_skus_count} Discrepancies
+              {t('analytics.discrepancies', { count: kpis.negative_skus_count })}
             </span>
           </div>
         </div>
@@ -228,7 +235,7 @@ export default function AnalyticsPage() {
         {/* Ledger Audited Actions Count */}
         <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30">
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Audited Ledger Actions</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.ledgerActions')}</span>
             <span className="material-symbols-outlined text-primary text-[20px]">receipt_long</span>
           </div>
           <div className="mt-2">
@@ -236,13 +243,13 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : kpis.total_ledger_actions}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>+{kpis.units_restocked} Restocked</span>
-              <span className="text-amber-800">+{kpis.units_returned} Returns</span>
+              <span>{t('analytics.restocked', { count: kpis.units_restocked })}</span>
+              <span className="text-amber-800">{t('analytics.returns', { count: kpis.units_returned })}</span>
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
-            <span>{kpis.transfers_units} Transferred</span>
-            <span>{kpis.stocktake_variances} Reconciled</span>
+            <span>{t('analytics.transferred', { count: kpis.transfers_units })}</span>
+            <span>{t('analytics.reconciled', { count: kpis.stocktake_variances })}</span>
           </div>
         </div>
       </div>
@@ -255,7 +262,7 @@ export default function AnalyticsPage() {
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-primary/40 transition-colors"
         >
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Total Discounts</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.totalDiscounts')}</span>
             <span className="material-symbols-outlined text-amber-700 text-[20px]">sell</span>
           </div>
           <div className="mt-2">
@@ -263,13 +270,13 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : formatCurrency(kpis.total_discounts)}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>{kpis.discounted_sales_count || 0} discounted sales</span>
-              <span>Subtotal: {formatCurrency(kpis.sales_subtotal)}</span>
+              <span>{t('analytics.discountedSales', { count: kpis.discounted_sales_count || 0 })}</span>
+              <span>{t('analytics.subtotal', { amount: formatCurrency(kpis.sales_subtotal) })}</span>
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
-            <span>Net ex-tax: {formatCurrency(kpis.net_sales_ex_tax)}</span>
-            <span className="text-primary">Manage Discounts →</span>
+            <span>{t('analytics.netExTax', { amount: formatCurrency(kpis.net_sales_ex_tax) })}</span>
+            <span className="text-primary">{t('analytics.manageDiscounts')}</span>
           </div>
         </Link>
 
@@ -279,7 +286,7 @@ export default function AnalyticsPage() {
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-primary/40 transition-colors"
         >
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Tax Collected</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.taxCollected')}</span>
             <span className="material-symbols-outlined text-secondary text-[20px]">percent</span>
           </div>
           <div className="mt-2">
@@ -287,12 +294,12 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : formatCurrency(kpis.tax_collected)}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>Ticket Total: {formatCurrency(kpis.ticket_total)}</span>
+              <span>{t('analytics.ticketTotal', { amount: formatCurrency(kpis.ticket_total) })}</span>
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
-            <span>Snapshotted at sale time</span>
-            <span className="text-primary">Tax Settings →</span>
+            <span>{t('analytics.taxSnapshot')}</span>
+            <span className="text-primary">{t('analytics.taxSettings')}</span>
           </div>
         </Link>
 
@@ -302,7 +309,7 @@ export default function AnalyticsPage() {
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-primary/40 transition-colors"
         >
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Credit Sales Issued</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.creditIssued')}</span>
             <span className="material-symbols-outlined text-primary text-[20px]">credit_score</span>
           </div>
           <div className="mt-2">
@@ -310,13 +317,13 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : formatCurrency(kpis.credit_issued)}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>{kpis.credit_sales_count || 0} credit receipts</span>
-              <span className="text-[#047857]">Repaid: {formatCurrency(kpis.credit_repaid)}</span>
+              <span>{t('analytics.creditReceipts', { count: kpis.credit_sales_count || 0 })}</span>
+              <span className="text-[#047857]">{t('analytics.repaid', { amount: formatCurrency(kpis.credit_repaid) })}</span>
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
-            <span>Cash/Card Paid: {formatCurrency(kpis.cash_collected)}</span>
-            <span className="text-primary">View Sales →</span>
+            <span>{t('analytics.cashPaid', { amount: formatCurrency(kpis.cash_collected) })}</span>
+            <span className="text-primary">{t('analytics.viewSales')}</span>
           </div>
         </Link>
 
@@ -326,7 +333,7 @@ export default function AnalyticsPage() {
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col justify-between border border-outline-variant/30 hover:border-error/40 transition-colors"
         >
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Credit Outstanding</span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.creditOutstanding')}</span>
             <span className="material-symbols-outlined text-error text-[20px]">account_balance_wallet</span>
           </div>
           <div className="mt-2">
@@ -334,12 +341,12 @@ export default function AnalyticsPage() {
               {isLoading ? '…' : formatCurrency(kpis.credit_outstanding)}
             </span>
             <div className="flex items-center justify-between text-[11px] text-on-surface-variant mt-1 font-mono">
-              <span>{kpis.credit_outstanding_count || 0} open receivables</span>
+              <span>{t('analytics.openReceivables', { count: kpis.credit_outstanding_count || 0 })}</span>
             </div>
           </div>
           <div className="mt-2 pt-2 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[10px] font-mono text-outline">
-            <span>Collect on Sale Detail</span>
-            <span className="text-primary">Open Credit →</span>
+            <span>{t('analytics.collectCredit')}</span>
+            <span className="text-primary">{t('analytics.openCredit')}</span>
           </div>
         </Link>
       </div>
@@ -370,11 +377,11 @@ export default function AnalyticsPage() {
             <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
               <div>
                 <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                  Timeline Composition
+                  {t('analytics.timelineKicker')}
                 </span>
-                <h3 className="font-headline-sm text-headline-sm text-on-surface">Daily Ledger Activity</h3>
+                <h3 className="font-headline-sm text-headline-sm text-on-surface">{t('analytics.dailyActivity')}</h3>
               </div>
-              <span className="font-label-sm text-[10px] font-mono text-outline">LAST 7 DAYS</span>
+              <span className="font-label-sm text-[10px] font-mono text-outline">{t('analytics.last7')}</span>
             </div>
 
             {/* Timeline bars */}
@@ -386,10 +393,10 @@ export default function AnalyticsPage() {
                     <div className="flex items-center justify-between font-mono text-[11px]">
                       <span className="font-semibold text-on-surface">{day.date}</span>
                       <div className="flex items-center gap-3">
-                        {day.sales > 0 && <span className="text-error font-bold">-{day.sales} sold</span>}
-                        {day.returns > 0 && <span className="text-amber-800">+{day.returns} ret</span>}
-                        {day.adjustments > 0 && <span className="text-[#047857]">+{day.adjustments} adj</span>}
-                        {totalDayVolume === 0 && <span className="text-outline">No mutations</span>}
+                        {day.sales > 0 && <span className="text-error font-bold">{t('analytics.sold', { count: day.sales })}</span>}
+                        {day.returns > 0 && <span className="text-amber-800">{t('analytics.ret', { count: day.returns })}</span>}
+                        {day.adjustments > 0 && <span className="text-[#047857]">{t('analytics.adj', { count: day.adjustments })}</span>}
+                        {totalDayVolume === 0 && <span className="text-outline">{t('analytics.noMutations')}</span>}
                       </div>
                     </div>
                     <div className="w-full bg-surface-container-high h-2.5 rounded-full overflow-hidden flex">
@@ -397,21 +404,21 @@ export default function AnalyticsPage() {
                         <div
                           className="bg-error h-full"
                           style={{ width: `${Math.min(100, (day.sales / (totalDayVolume || 1)) * 100)}%` }}
-                          title={`Sales: ${day.sales}`}
+                          title={t('analytics.salesTitle', { count: day.sales })}
                         />
                       )}
                       {day.returns > 0 && (
                         <div
                           className="bg-amber-500 h-full"
                           style={{ width: `${Math.min(100, (day.returns / (totalDayVolume || 1)) * 100)}%` }}
-                          title={`Returns: ${day.returns}`}
+                          title={t('analytics.returnsTitle', { count: day.returns })}
                         />
                       )}
                       {day.adjustments > 0 && (
                         <div
                           className="bg-[#10b981] h-full"
                           style={{ width: `${Math.min(100, (day.adjustments / (totalDayVolume || 1)) * 100)}%` }}
-                          title={`Adjustments: ${day.adjustments}`}
+                          title={t('analytics.adjustmentsTitle', { count: day.adjustments })}
                         />
                       )}
                     </div>
@@ -425,18 +432,18 @@ export default function AnalyticsPage() {
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-error" />
-                <span>Sales</span>
+                <span>{t('analytics.sales')}</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span>Returns</span>
+                <span>{t('analytics.returnsLabel')}</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-[#10b981]" />
-                <span>Restocks</span>
+                <span>{t('analytics.restocks')}</span>
               </div>
             </div>
-            <span className="font-mono">{kpis.total_ledger_actions} Total Actions</span>
+            <span className="font-mono">{t('analytics.totalActions', { count: kpis.total_ledger_actions })}</span>
           </div>
         </div>
       </div>
@@ -447,17 +454,17 @@ export default function AnalyticsPage() {
           <div>
             <h2 className="font-headline-sm text-body-lg text-on-surface font-semibold flex items-center gap-2">
               <span className="material-symbols-outlined text-primary text-[20px]">analytics</span>
-              <span>Stock Ledger Action Matrix</span>
+              <span>{t('analytics.matrixTitle')}</span>
             </h2>
             <p className="font-body-sm text-body-sm text-on-surface-variant">
-              Comprehensive breakdown of all inventory mutations recorded across sales, returns, restocks, and audits.
+              {t('analytics.matrixHelp')}
             </p>
           </div>
           <Link
             to="/backend/ledger"
             className="text-primary font-label-sm text-label-sm hover:underline flex items-center gap-0.5"
           >
-            <span>Audit Trail</span>
+            <span>{t('analytics.auditTrail')}</span>
             <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
           </Link>
         </div>
@@ -474,13 +481,13 @@ export default function AnalyticsPage() {
                   <span className="font-body-md font-semibold text-on-surface text-[13px]">{act.label}</span>
                 </div>
                 <span className={`font-mono text-[9px] px-1.5 py-0.5 rounded font-bold ${act.badge_class}`}>
-                  {act.count} Evt
+                  {t('analytics.events', { count: act.count })}
                 </span>
               </div>
 
               <div className="mt-3 flex items-end justify-between font-mono">
                 <div>
-                  <span className="text-[10px] text-on-surface-variant block uppercase">Units Delta</span>
+                  <span className="text-[10px] text-on-surface-variant block uppercase">{t('analytics.unitsDelta')}</span>
                   <span
                     className={`font-bold text-[16px] ${
                       act.units_impact > 0
@@ -490,12 +497,12 @@ export default function AnalyticsPage() {
                         : 'text-on-surface'
                     }`}
                   >
-                    {act.units_impact > 0 ? `+${act.units_impact}` : act.units_impact} pcs
+                    {t('analytics.pcs', { count: `${act.units_impact > 0 ? '+' : ''}${act.units_impact}` })}
                   </span>
                 </div>
                 {act.monetary_impact !== null && (
                   <div className="text-right">
-                    <span className="text-[10px] text-on-surface-variant block uppercase">Value</span>
+                    <span className="text-[10px] text-on-surface-variant block uppercase">{t('analytics.value')}</span>
                     <span className="font-bold text-on-surface text-[15px]">
                       {formatCurrency(Math.abs(act.monetary_impact))}
                     </span>
@@ -514,11 +521,11 @@ export default function AnalyticsPage() {
           <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
             <div>
               <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                Multi-Store Performance
+                {t('analytics.storeKicker')}
               </span>
-              <h3 className="font-headline-sm text-headline-sm text-on-surface">Store Breakdown</h3>
+              <h3 className="font-headline-sm text-headline-sm text-on-surface">{t('analytics.storeBreakdown')}</h3>
             </div>
-            <span className="font-label-sm text-[10px] font-mono text-outline">SELL-THROUGH %</span>
+            <span className="font-label-sm text-[10px] font-mono text-outline">{t('analytics.sellThrough')}</span>
           </div>
 
           <div className="space-y-space-sm">
@@ -531,7 +538,7 @@ export default function AnalyticsPage() {
                   <div className="flex items-center gap-2 font-mono">
                     <span className="font-semibold text-on-surface">{formatCurrency(st.revenue)}</span>
                     <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-secondary-fixed text-on-secondary-fixed">
-                      {st.sell_through_pct}% ST
+                      {t('analytics.sellThroughValue', { value: st.sell_through_pct })}
                     </span>
                   </div>
                 </div>
@@ -539,15 +546,15 @@ export default function AnalyticsPage() {
                   <div className="bg-primary h-full rounded-full" style={{ width: `${st.sell_through_pct}%` }} />
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-on-surface-variant font-mono">
-                  <span>{st.stock_units} stock units</span>
-                  <span>{st.units_sold} sold</span>
+                  <span>{t('analytics.stockUnits', { count: st.stock_units })}</span>
+                  <span>{t('analytics.soldCount', { count: st.units_sold })}</span>
                 </div>
               </div>
             ))}
 
             {storeBreakdown.length === 0 && (
               <div className="py-8 text-center text-on-surface-variant font-body-sm">
-                No active store branches configured.
+                {t('analytics.noStores')}
               </div>
             )}
           </div>
@@ -558,12 +565,12 @@ export default function AnalyticsPage() {
           <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
             <div>
               <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                Sync Topology
+                {t('analytics.syncKicker')}
               </span>
-              <h3 className="font-headline-sm text-headline-sm text-on-surface">Edge Node Sync Telemetry</h3>
+              <h3 className="font-headline-sm text-headline-sm text-on-surface">{t('analytics.edgeTelemetry')}</h3>
             </div>
             <span className="font-label-sm text-[10px] font-mono text-outline">
-              {edgeTelemetry.length} Nodes
+              {t('analytics.nodes', { count: edgeTelemetry.length })}
             </span>
           </div>
 
@@ -585,12 +592,12 @@ export default function AnalyticsPage() {
                           : 'bg-error-container text-on-error-container'
                       }`}
                     >
-                      {node.status}
+                      {node.status === 'ONLINE' ? t('analytics.online') : t('analytics.offline')}
                     </span>
                   </div>
                   <div className="font-label-sm text-[10px] text-on-surface-variant mt-0.5 font-mono">
-                    {node.pending_events} pending mutations •{' '}
-                    {node.last_synced_at ? new Date(node.last_synced_at).toLocaleTimeString() : 'Up to date'}
+                    {t('analytics.pending', { count: node.pending_events })} •{' '}
+                    {node.last_synced_at ? new Date(node.last_synced_at).toLocaleTimeString() : t('analytics.upToDate')}
                   </div>
                 </div>
                 <span
@@ -605,7 +612,7 @@ export default function AnalyticsPage() {
 
             {edgeTelemetry.length === 0 && (
               <div className="py-8 text-center text-on-surface-variant font-body-sm">
-                No active terminals registered.
+                {t('analytics.noTerminals')}
               </div>
             )}
           </div>
@@ -617,10 +624,10 @@ export default function AnalyticsPage() {
         <div className="bg-surface-container-lowest rounded-xl p-space-md sm:p-space-lg shadow-sm border border-outline-variant/30 space-y-space-sm">
           <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
             <div>
-              <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Promotions &amp; Ad-Hoc</span>
-              <h3 className="font-headline-sm text-headline-sm text-on-surface">Top Discounts Granted</h3>
+              <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.promoKicker')}</span>
+              <h3 className="font-headline-sm text-headline-sm text-on-surface">{t('analytics.topDiscounts')}</h3>
             </div>
-            <Link to="/backend/discounts" className="text-primary font-label-sm hover:underline">Manage →</Link>
+            <Link to="/backend/discounts" className="text-primary font-label-sm hover:underline">{t('analytics.manage')}</Link>
           </div>
           {topDiscounts.length > 0 ? (
             <div className="divide-y divide-outline-variant/15 text-sm">
@@ -629,19 +636,23 @@ export default function AnalyticsPage() {
                   <div className="min-w-0">
                     <div className="font-semibold text-on-surface truncate">{d.name}</div>
                     <div className="text-[11px] text-outline font-mono">
-                      {d.source} {d.created_by ? `· by ${d.created_by}` : ''} · {d.uses} sale{d.uses === 1 ? '' : 's'}
+                      {t('analytics.discountMeta', {
+                        source: d.source,
+                        by: d.created_by ? t('analytics.byUser', { name: d.created_by }) : '',
+                        count: d.uses,
+                      })}
                     </div>
                   </div>
                   <div className="text-right font-mono shrink-0">
                     <div className="font-bold text-amber-800">-{formatCurrency(d.discount_total)}</div>
-                    <div className="text-[11px] text-outline">on {formatCurrency(d.sales_total)}</div>
+                    <div className="text-[11px] text-outline">{t('analytics.onSales', { amount: formatCurrency(d.sales_total) })}</div>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
             <p className="py-8 text-center text-on-surface-variant font-body-sm">
-              No discounted sales recorded in this range.
+              {t('analytics.noDiscounts')}
             </p>
           )}
         </div>
@@ -649,10 +660,10 @@ export default function AnalyticsPage() {
         <div className="bg-surface-container-lowest rounded-xl p-space-md sm:p-space-lg shadow-sm border border-outline-variant/30 space-y-space-sm">
           <div className="flex items-center justify-between border-b border-outline-variant/20 pb-2">
             <div>
-              <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Receivables Breakdown</span>
-              <h3 className="font-headline-sm text-headline-sm text-on-surface">Variants Sold on Credit</h3>
+              <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">{t('analytics.receivablesKicker')}</span>
+              <h3 className="font-headline-sm text-headline-sm text-on-surface">{t('analytics.creditVariants')}</h3>
             </div>
-            <Link to="/backend/sales?has_credit=true" className="text-primary font-label-sm hover:underline">View Credit Sales →</Link>
+            <Link to="/backend/sales?has_credit=true" className="text-primary font-label-sm hover:underline">{t('analytics.viewCredit')}</Link>
           </div>
           {creditByVariant.length > 0 ? (
             <div className="divide-y divide-outline-variant/15 text-sm">
@@ -663,19 +674,19 @@ export default function AnalyticsPage() {
                       {v.sku}
                     </Link>
                     <div className="text-[11px] text-on-surface-variant truncate">
-                      {v.product_name} · {v.sales_count} credit sale{v.sales_count === 1 ? '' : 's'}
+                      {v.product_name} · {t('analytics.creditSaleCount', { count: v.sales_count })}
                     </div>
                   </div>
                   <div className="text-right font-mono shrink-0">
                     <div className="font-bold text-on-surface">{formatCurrency(v.line_total)}</div>
-                    <div className="text-[11px] text-outline">{v.units} pcs</div>
+                    <div className="text-[11px] text-outline">{t('analytics.pcs', { count: v.units })}</div>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
             <p className="py-8 text-center text-on-surface-variant font-body-sm">
-              No credit sales recorded in this range.
+              {t('analytics.noCredit')}
             </p>
           )}
         </div>

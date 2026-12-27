@@ -1,39 +1,50 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useStore } from '../context';
 import { fetchServerEventExport, importStoreSyncExport } from '../api/sync';
 import { saveJsonFile } from '../utils/saveJson';
 
-async function readJsonFile(file, expectedType) {
+async function readJsonFile(file, expectedType, t) {
   if (!file) return null;
   let document;
   try {
     document = JSON.parse(await file.text());
   } catch {
-    throw new Error('The selected file is not valid JSON.');
+    throw new Error(t('settings.invalidJson'));
   }
   if (document?.file_type !== expectedType) {
-    throw new Error(`Expected a ${expectedType} JSON file.`);
+    throw new Error(t('settings.expectedFile', { type: expectedType }));
   }
   return document;
 }
 
 export default function SyncExportPage({ embedded = false }) {
+  const { t } = useTranslation();
   const { storesList } = useStore();
   const [storeId, setStoreId] = useState('all');
   const [events, setEvents] = useState(null);
   const [syncResult, setSyncResult] = useState(null);
-  const [message, setMessage] = useState('');
+  const [feedback, setFeedback] = useState(null);
   const [error, setError] = useState('');
   const [warnings, setWarnings] = useState([]);
   const [skippedEvents, setSkippedEvents] = useState([]);
   const [busy, setBusy] = useState(false);
 
   function clearFeedback() {
-    setMessage('');
+    setFeedback(null);
     setError('');
     setWarnings([]);
     setSkippedEvents([]);
   }
+
+  const message = feedback?.type === 'loaded'
+    ? t('settings.loadedEvents', { count: feedback.count })
+    : feedback?.type === 'import'
+      ? t('settings.importResult', {
+        processed: feedback.processed,
+        skipped: feedback.skippedCount ? t('settings.skippedSuffix', { count: feedback.skippedCount }) : '',
+      })
+      : '';
 
   async function exportEvents() {
     setBusy(true);
@@ -41,9 +52,9 @@ export default function SyncExportPage({ embedded = false }) {
     try {
       const document = await fetchServerEventExport(storeId);
       setEvents(document);
-      setMessage(`Loaded ${document.count} server event${document.count === 1 ? '' : 's'}.`);
+      setFeedback({ type: 'loaded', count: document.count });
     } catch (requestError) {
-      setError(requestError.message || 'Could not load server events.');
+      setError(requestError.message || t('settings.loadEventsFailed'));
     } finally {
       setBusy(false);
     }
@@ -56,17 +67,19 @@ export default function SyncExportPage({ embedded = false }) {
     setBusy(true);
     clearFeedback();
     try {
-      const document = await readJsonFile(file, 'clothstock.store-export');
+      const document = await readJsonFile(file, 'clothstock.store-export', t);
       const response = await importStoreSyncExport(document);
       setSyncResult(response);
       setWarnings(response.errors || []);
       setSkippedEvents(response.skipped_events || []);
       const skippedCount = response.skipped_events?.length || 0;
-      setMessage(
-        `${response.processed_count} local event(s) processed${skippedCount ? `, ${skippedCount} skipped due to prior settlement/conflict` : ''}. Save the JSON and import it on the POS to mark those sales synced.`,
-      );
+      setFeedback({
+        type: 'import',
+        processed: response.processed_count,
+        skippedCount,
+      });
     } catch (requestError) {
-      setError(requestError.message || 'Could not import the store export.');
+      setError(requestError.message || t('settings.importFailed'));
     } finally {
       setBusy(false);
     }
@@ -76,18 +89,18 @@ export default function SyncExportPage({ embedded = false }) {
     <div className="space-y-space-md">
       {!embedded && (
         <header className="space-y-1">
-          <p className="font-label-sm text-outline uppercase tracking-wider">Owner tools</p>
-          <h1 className="font-headline-lg text-on-surface">Store synchronization</h1>
+          <p className="font-label-sm text-outline uppercase tracking-wider">{t('settings.ownerTools')}</p>
+          <h1 className="font-headline-lg text-on-surface">{t('settings.syncTitle')}</h1>
           <p className="font-body-md text-on-surface-variant">
-            Export server changes or process signed store files for online and offline synchronization.
+            {t('settings.syncHint')}
           </p>
         </header>
       )}
       {embedded && (
         <header className="space-y-1">
-          <h2 className="font-headline-md text-on-surface">Store synchronization</h2>
+          <h2 className="font-headline-md text-on-surface">{t('settings.syncTitle')}</h2>
           <p className="font-body-sm text-on-surface-variant">
-            Export server changes or process signed store files for online and offline synchronization.
+            {t('settings.syncHint')}
           </p>
         </header>
       )}
@@ -105,14 +118,14 @@ export default function SyncExportPage({ embedded = false }) {
 
       <section className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-space-lg space-y-space-md">
         <div>
-          <h2 className="font-headline-md">Server event export</h2>
+          <h2 className="font-headline-md">{t('settings.exportTitle')}</h2>
           <p className="mt-1 font-body-sm text-on-surface-variant">
-            Download events in sequence order. Choose one store for POS import; “All stores” is an administrative export and cannot be imported by a POS.
+            {t('settings.exportHint')}
           </p>
         </div>
         <div className="flex flex-col gap-space-sm sm:flex-row sm:items-end">
           <label className="flex min-w-56 flex-col gap-1">
-            <span className="font-label-sm text-outline uppercase">Store</span>
+            <span className="font-label-sm text-outline uppercase">{t('common.store')}</span>
             <select
               value={storeId}
               onChange={(event) => {
@@ -121,8 +134,8 @@ export default function SyncExportPage({ embedded = false }) {
               }}
               className="h-10 rounded-lg border border-outline-variant bg-surface px-3 text-on-surface"
             >
-              <option value="all">All stores</option>
-              <option value="storage">Central storage</option>
+              <option value="all">{t('common.allStores')}</option>
+              <option value="storage">{t('nav.centralStorage')}</option>
               {storesList.map((store) => (
                 <option key={store.id} value={store.id}>
                   {store.name} ({store.code})
@@ -136,7 +149,7 @@ export default function SyncExportPage({ embedded = false }) {
             disabled={busy}
             className="h-10 rounded-lg bg-primary px-4 font-headline-sm text-on-primary disabled:opacity-50"
           >
-            {busy ? 'Working…' : 'Load server events'}
+            {busy ? t('common.working') : t('settings.loadEvents')}
           </button>
           {events && (
             <button
@@ -144,27 +157,27 @@ export default function SyncExportPage({ embedded = false }) {
               onClick={() => saveJsonFile(events, 'clothstock-server-event-export.json')}
               className="h-10 rounded-lg border border-outline-variant px-4 font-headline-sm text-on-surface hover:bg-surface-container-low"
             >
-              Download JSON ({events.count})
+              {t('settings.downloadJson', { count: events.count })}
             </button>
           )}
         </div>
         {events && (
           <div className="overflow-x-auto rounded-lg border border-outline-variant/30">
             <table className="w-full text-left text-sm">
-              <caption className="sr-only">Preview of exported server events</caption>
+              <caption className="sr-only">{t('settings.previewCaption')}</caption>
               <thead className="bg-surface-container-low text-on-surface-variant">
                 <tr>
-                  <th scope="col" className="p-3">Sequence</th>
-                  <th scope="col" className="p-3">Store</th>
-                  <th scope="col" className="p-3">Event</th>
-                  <th scope="col" className="p-3">Created</th>
+                  <th scope="col" className="p-3">{t('settings.sequence')}</th>
+                  <th scope="col" className="p-3">{t('common.store')}</th>
+                  <th scope="col" className="p-3">{t('settings.event')}</th>
+                  <th scope="col" className="p-3">{t('settings.created')}</th>
                 </tr>
               </thead>
               <tbody>
                 {events.events.slice(0, 10).map((item) => (
                   <tr key={item.seq_id} className="border-t border-outline-variant/20">
                     <td className="p-3 font-mono">{item.seq_id}</td>
-                    <td className="p-3">{item.store_id ?? 'Global'}</td>
+                    <td className="p-3">{item.store_id ?? t('common.global')}</td>
                     <td className="p-3">{item.event_type}</td>
                     <td className="p-3">{new Date(item.created_at).toLocaleString()}</td>
                   </tr>
@@ -172,7 +185,7 @@ export default function SyncExportPage({ embedded = false }) {
                 {events.events.length === 0 && (
                   <tr>
                     <td colSpan="4" className="p-4 text-center text-on-surface-variant">
-                      No server events found for this selection.
+                      {t('settings.noEvents')}
                     </td>
                   </tr>
                 )}
@@ -180,7 +193,7 @@ export default function SyncExportPage({ embedded = false }) {
             </table>
             {events.count > 10 && (
               <p className="border-t border-outline-variant/20 p-3 text-sm text-on-surface-variant">
-                Showing the first 10 of {events.count} events.
+                {t('settings.showingEvents', { count: events.count })}
               </p>
             )}
           </div>
@@ -188,12 +201,12 @@ export default function SyncExportPage({ embedded = false }) {
       </section>
 
       <section className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-space-lg space-y-3">
-        <h2 className="font-headline-md">Process store export</h2>
+        <h2 className="font-headline-md">{t('settings.processTitle')}</h2>
         <p className="font-body-sm text-on-surface-variant">
-          Import a signed POS export. Save the returned JSON (it includes acknowledgements) and load it on the POS so pending sales are marked synced.
+          {t('settings.processHint')}
         </p>
         <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-primary px-4 font-headline-sm text-on-primary hover:opacity-90">
-          {busy ? 'Working…' : 'Select store export JSON'}
+          {busy ? t('common.working') : t('settings.selectExport')}
           <input
             type="file"
             accept="application/json,.json"
@@ -204,12 +217,12 @@ export default function SyncExportPage({ embedded = false }) {
         </label>
         {skippedEvents.length > 0 && (
           <div role="status" className="rounded-lg bg-amber-100 p-3 text-amber-900 text-sm">
-            <p className="font-headline-sm">Skipped conflicting / already-settled payments ({skippedEvents.length}):</p>
+            <p className="font-headline-sm">{t('settings.skippedTitle', { count: skippedEvents.length })}</p>
             <ul className="mt-1 list-disc pl-5 space-y-0.5">
               {skippedEvents.map((item, index) => (
                 <li key={`${item.event_id || 'skip'}-${index}`}>
                   <span className="font-mono font-semibold">{item.receipt_number || item.sale_id}</span>:{' '}
-                  {item.message || item.reason} (Server remaining credit: ${item.amount_on_credit})
+                  {item.message || item.reason} ({t('settings.remainingCredit', { amount: item.amount_on_credit })})
                 </li>
               ))}
             </ul>
@@ -217,11 +230,11 @@ export default function SyncExportPage({ embedded = false }) {
         )}
         {warnings.length > 0 && (
           <div role="status" className="rounded-lg bg-error-container p-3 text-on-error-container">
-            <p className="font-headline-sm">Some local events were not accepted:</p>
+            <p className="font-headline-sm">{t('settings.notAccepted')}</p>
             <ul className="mt-1 list-disc pl-5">
               {warnings.map((item, index) => (
                 <li key={`${item.event_id || 'event'}-${index}`}>
-                  {item.event_id ? `${item.event_id}: ` : ''}{item.error || 'Unknown event error'}
+                  {item.event_id ? `${item.event_id}: ` : ''}{item.error || t('settings.unknownEvent')}
                 </li>
               ))}
             </ul>
@@ -230,15 +243,15 @@ export default function SyncExportPage({ embedded = false }) {
         {syncResult && (
           <div className="space-y-2 rounded-lg bg-surface-container-low p-3">
             <p className="font-body-sm">
-              Cursor: {syncResult.after_seq} → {syncResult.latest_seq} · {syncResult.count} event(s)
-              {Array.isArray(syncResult.acked_event_ids) ? ` · ${syncResult.acked_event_ids.length} acknowledged` : ''}
+              {t('settings.cursor', { from: syncResult.after_seq, to: syncResult.latest_seq, count: syncResult.count })}
+              {Array.isArray(syncResult.acked_event_ids) ? t('settings.acked', { count: syncResult.acked_event_ids.length }) : ''}
             </p>
             <button
               type="button"
               onClick={() => saveJsonFile(syncResult, `clothstock-server-events-${syncResult.store_id}.json`)}
               className="min-h-10 rounded-lg border border-outline-variant px-4 font-headline-sm hover:bg-surface-container"
             >
-              Save server events JSON
+              {t('settings.saveEvents')}
             </button>
           </div>
         )}

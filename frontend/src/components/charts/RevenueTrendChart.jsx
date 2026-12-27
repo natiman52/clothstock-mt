@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -25,6 +26,7 @@ ChartJS.register(
 );
 
 export default function RevenueTrendChart({ timeline = [] }) {
+  const { t } = useTranslation();
   const [metric, setMetric] = useState('revenue'); // 'revenue' | 'sales' | 'net'
 
   const labels = useMemo(() => {
@@ -35,7 +37,7 @@ export default function RevenueTrendChart({ timeline = [] }) {
     if (metric === 'revenue') {
       return {
         dataValues: timeline.map((d) => d.revenue ?? 0),
-        metricLabel: 'Net Revenue ($)',
+        metricLabel: t('analytics.chart.netRevenue'),
         borderColor: '#4f46e5', // indigo-600
         backgroundColor: 'rgba(79, 70, 229, 0.12)',
       };
@@ -43,18 +45,18 @@ export default function RevenueTrendChart({ timeline = [] }) {
     if (metric === 'sales') {
       return {
         dataValues: timeline.map((d) => d.sales ?? 0),
-        metricLabel: 'Units Sold (pcs)',
+        metricLabel: t('analytics.chart.unitsSoldPcs'),
         borderColor: '#059669', // emerald-600
         backgroundColor: 'rgba(5, 150, 105, 0.12)',
       };
     }
     return {
       dataValues: timeline.map((d) => d.net_units ?? 0),
-      metricLabel: 'Net Mutation Delta (pcs)',
+      metricLabel: t('analytics.chart.netDeltaPcs'),
       borderColor: '#0284c7', // sky-600
       backgroundColor: 'rgba(2, 132, 199, 0.12)',
     };
-  }, [timeline, metric]);
+  }, [timeline, metric, t]);
 
   const chartData = useMemo(() => {
     return {
@@ -103,18 +105,18 @@ export default function RevenueTrendChart({ timeline = [] }) {
             label: (context) => {
               const val = context.parsed.y;
               if (metric === 'revenue') {
-                return `Revenue: ${formatMoney(val)}`;
+                return t('analytics.chart.revenueTooltip', { amount: formatMoney(val) });
               }
-              return `${context.dataset.label}: ${val} pcs`;
+              return t('analytics.chart.unitsTooltip', { label: context.dataset.label, count: val });
             },
             afterLabel: (context) => {
               const idx = context.dataIndex;
               const day = timeline[idx];
               if (!day) return '';
               const parts = [];
-              if (day.sales > 0) parts.push(`Sold: -${day.sales}`);
-              if (day.returns > 0) parts.push(`Returns: +${day.returns}`);
-              if (day.adjustments > 0) parts.push(`Restocks: +${day.adjustments}`);
+              if (day.sales > 0) parts.push(t('analytics.chart.soldTip', { count: day.sales }));
+              if (day.returns > 0) parts.push(t('analytics.chart.returnsTip', { count: day.returns }));
+              if (day.adjustments > 0) parts.push(t('analytics.chart.restocksTip', { count: day.adjustments }));
               return parts.length > 0 ? parts.join(' | ') : '';
             },
           },
@@ -148,7 +150,7 @@ export default function RevenueTrendChart({ timeline = [] }) {
         },
       },
     };
-  }, [metric, timeline]);
+  }, [metric, timeline, t]);
 
   return (
     <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md sm:p-space-lg flex flex-col justify-between">
@@ -158,20 +160,20 @@ export default function RevenueTrendChart({ timeline = [] }) {
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-primary text-[20px]">show_chart</span>
             <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">
-              Chart.js Temporal Trajectory
+              {t('analytics.chart.trajectory')}
             </span>
           </div>
           <h3 className="font-headline-sm text-headline-sm text-on-surface mt-0.5">
-            {metric === 'revenue' ? 'Sales Revenue Trend' : metric === 'sales' ? 'Units Sold Velocity' : 'Net Stock Mutation'}
+            {metric === 'revenue' ? t('analytics.chart.revenueTrend') : metric === 'sales' ? t('analytics.chart.unitsVelocity') : t('analytics.chart.netMutation')}
           </h3>
         </div>
 
         {/* Metric Mode Switcher */}
         <div className="flex items-center bg-surface-container-low p-1 rounded-lg border border-outline-variant/20 self-start sm:self-auto">
           {[
-            { key: 'revenue', label: 'Revenue ($)', icon: 'payments' },
-            { key: 'sales', label: 'Units Sold', icon: 'shopping_bag' },
-            { key: 'net', label: 'Net Delta', icon: 'swap_horiz' },
+            { key: 'revenue', label: t('analytics.chart.revenue'), icon: 'payments' },
+            { key: 'sales', label: t('analytics.chart.unitsSold'), icon: 'shopping_bag' },
+            { key: 'net', label: t('analytics.chart.netDelta'), icon: 'swap_horiz' },
           ].map((m) => (
             <button
               key={m.key}
@@ -196,7 +198,7 @@ export default function RevenueTrendChart({ timeline = [] }) {
           <Line data={chartData} options={options} />
         ) : (
           <div className="h-full flex items-center justify-center text-on-surface-variant font-body-sm">
-            No temporal data available.
+            {t('analytics.chart.noTemporal')}
           </div>
         )}
       </div>
@@ -207,9 +209,9 @@ export default function RevenueTrendChart({ timeline = [] }) {
           <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: borderColor }} />
           <span className="font-semibold text-on-surface">{metricLabel}</span>
           <span className="text-outline">•</span>
-          <span>{timeline.length} Daily Intervals</span>
+          <span>{t('analytics.chart.intervals', { count: timeline.length })}</span>
         </div>
-        <span className="font-mono text-primary font-bold">Chart.js Powered</span>
+        <span className="font-mono text-primary font-bold">{t('analytics.chart.powered')}</span>
       </div>
     </div>
   );

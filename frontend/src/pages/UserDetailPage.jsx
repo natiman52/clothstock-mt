@@ -7,6 +7,7 @@
  *   Ledger    – stock ledger entries attributed to this user (via sales / server events)
  */
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context';
@@ -17,17 +18,17 @@ import VariantIdentity from '../components/catalog/VariantIdentity';
 import { formatApiError } from '../utils/apiError';
 import formatMoney from '../utils/formatMoney';
 
-const TABS = ['Profile', 'Activity', 'Ledger'];
+const TABS = ['profile', 'activity', 'ledger'];
 
 const REASON_META = {
-  SALE:                     { icon: 'shopping_cart',    color: 'text-error',        badge: 'SALE',      badgeClass: 'bg-error-container text-on-error-container' },
-  RETURN:                   { icon: 'assignment_return',color: 'text-amber-700',    badge: 'RETURN',    badgeClass: 'bg-amber-100 text-amber-800' },
-  WAREHOUSE_TRANSFER:       { icon: 'local_shipping',   color: 'text-[#047857]',    badge: 'TRANSFER',  badgeClass: 'bg-[#ecfdf5] text-[#047857]' },
-  STOCK_ADJUSTMENT:         { icon: 'tune',             color: 'text-amber-700',    badge: 'ADJUST',    badgeClass: 'bg-amber-100 text-amber-800' },
-  STOCKTAKE_RECONCILIATION: { icon: 'fact_check',       color: 'text-primary',      badge: 'STOCKTAKE', badgeClass: 'bg-primary-fixed text-on-primary-fixed' },
+  SALE:                     { icon: 'shopping_cart',    color: 'text-error',        badgeKey: 'ledger.badgeSale',      badgeClass: 'bg-error-container text-on-error-container' },
+  RETURN:                   { icon: 'assignment_return',color: 'text-amber-700',    badgeKey: 'ledger.badgeReturn',    badgeClass: 'bg-amber-100 text-amber-800' },
+  WAREHOUSE_TRANSFER:       { icon: 'local_shipping',   color: 'text-[#047857]',    badgeKey: 'ledger.badgeTransfer',  badgeClass: 'bg-[#ecfdf5] text-[#047857]' },
+  STOCK_ADJUSTMENT:         { icon: 'tune',             color: 'text-amber-700',    badgeKey: 'ledger.badgeAdjust',    badgeClass: 'bg-amber-100 text-amber-800' },
+  STOCKTAKE_RECONCILIATION: { icon: 'fact_check',       color: 'text-primary',      badgeKey: 'ledger.badgeStocktake', badgeClass: 'bg-primary-fixed text-on-primary-fixed' },
 };
 
-function LedgerEntryRow({ entry }) {
+function LedgerEntryRow({ entry, t }) {
   const meta = REASON_META[entry.reason] || REASON_META.STOCK_ADJUSTMENT;
   const isPos = Number(entry.delta) > 0;
   return (
@@ -37,7 +38,7 @@ function LedgerEntryRow({ entry }) {
         <div className="flex flex-col min-w-0">
           <VariantIdentity name={entry.product_name} sku={entry.variant_sku || '—'} compact />
           <span className="font-label-sm text-[10px] text-outline font-mono">
-            {entry.store_name || 'Central Storage'} • {entry.sync_source || '—'} •{' '}
+            {entry.store_name || t('staff.centralStorage')} • {entry.sync_source || '—'} •{' '}
             {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '—'}
           </span>
         </div>
@@ -50,12 +51,12 @@ function LedgerEntryRow({ entry }) {
         )}
         <div className="flex flex-col text-right">
           <span className={`font-body-md font-bold font-mono ${isPos ? 'text-[#047857]' : 'text-error'}`}>
-            {isPos ? '+' : ''}{entry.delta} pcs
+            {isPos ? '+' : ''}{entry.delta} {t('common.pcs')}
           </span>
-          <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">Bal: {entry.resulting_balance}</span>
+          <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">{t('common.bal', { value: entry.resulting_balance })}</span>
         </div>
         <span className={`font-label-sm text-[9px] px-2 py-0.5 rounded font-bold font-mono ${meta.badgeClass}`}>
-          {meta.badge}
+          {t(meta.badgeKey)}
         </span>
       </div>
     </div>
@@ -72,11 +73,12 @@ function InfoRow({ label, value }) {
 }
 
 export default function UserDetailPage() {
+  const { t } = useTranslation();
   const { userId } = useParams();
   const navigate = useNavigate();
   const { user: me, refreshUser } = useAuth();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState('Profile');
+  const [activeTab, setActiveTab] = useState('profile');
   const [profileForm, setProfileForm] = useState(null);
   const [passwordForm, setPasswordForm] = useState({
     current_password: '', new_password: '', new_password_confirm: '',
@@ -106,7 +108,7 @@ export default function UserDetailPage() {
       apiClient.get(`/api/ledger/?ordering=-timestamp&limit=100&user=${userId}`).catch(() =>
         apiClient.get(`/api/ledger/?ordering=-timestamp&limit=50`)
       ),
-    enabled: !!userId && activeTab === 'Ledger',
+    enabled: !!userId && activeTab === 'ledger',
   });
 
   const ledgerEntries = ledgerData?.results || (Array.isArray(ledgerData) ? ledgerData : []);
@@ -123,6 +125,13 @@ export default function UserDetailPage() {
   };
   const assignedStoreIds = (selectedStoreIds ?? user?.stores ?? []).map(Number);
 
+  const fieldLabels = {
+    username: t('common.username'),
+    first_name: t('common.firstName'),
+    last_name: t('common.lastName'),
+    email: t('common.email'),
+  };
+
   async function saveProfile(event) {
     event.preventDefault();
     setCredentialError('');
@@ -137,9 +146,9 @@ export default function UserDetailPage() {
       await queryClient.invalidateQueries({ queryKey: ['user', userId] });
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       if (isSelf) await refreshUser?.();
-      setCredentialMsg('Profile saved.');
+      setCredentialMsg(t('staff.profileSaved'));
     } catch (err) {
-      setCredentialError(formatApiError(err, 'Could not save the profile.'));
+      setCredentialError(formatApiError(err, t('staff.profileFailed')));
     } finally {
       setSavingProfile(false);
     }
@@ -159,9 +168,9 @@ export default function UserDetailPage() {
         await apiClient.post(`/api/users/${userId}/set-password/`, passwordForm);
       }
       setPasswordForm({ current_password: '', new_password: '', new_password_confirm: '' });
-      setCredentialMsg('Password updated. Existing sessions were signed out.');
+      setCredentialMsg(t('staff.passwordUpdated'));
     } catch (err) {
-      setCredentialError(formatApiError(err, 'Could not update the password.'));
+      setCredentialError(formatApiError(err, t('staff.passwordFailed')));
     } finally {
       setSavingPassword(false);
     }
@@ -172,18 +181,18 @@ export default function UserDetailPage() {
     : '?';
 
   const roleBadge = user?.is_superuser
-    ? { label: 'Root Admin', cls: 'bg-primary text-on-primary' }
+    ? { label: t('staff.rootAdmin'), cls: 'bg-primary text-on-primary' }
     : user?.is_staff
-    ? { label: 'Staff', cls: 'bg-secondary text-on-secondary' }
-    : { label: 'Worker', cls: 'bg-secondary-fixed text-on-secondary-fixed' };
+    ? { label: t('staff.staffRole'), cls: 'bg-secondary text-on-secondary' }
+    : { label: t('staff.worker'), cls: 'bg-secondary-fixed text-on-secondary-fixed' };
 
   if (isError) {
     return (
       <main className="flex-1 p-space-lg flex items-center justify-center">
         <div className="text-center space-y-3">
           <span className="material-symbols-outlined text-[48px] text-error block">person_off</span>
-          <p className="font-body-md text-on-surface-variant">User not found or access denied.</p>
-          <button onClick={() => navigate('/backend/staff')} className="text-primary underline font-label-sm">← Back to Staff</button>
+          <p className="font-body-md text-on-surface-variant">{t('staff.notFound')}</p>
+          <button onClick={() => navigate('/backend/staff')} className="text-primary underline font-label-sm">{t('staff.backToStaff')}</button>
         </div>
       </main>
     );
@@ -194,14 +203,14 @@ export default function UserDetailPage() {
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
         <Link to="/backend/staff" className="hover:text-primary transition-colors flex items-center gap-1">
-          <span className="material-symbols-outlined text-[14px]">group</span>Staff
+          <span className="material-symbols-outlined text-[14px]">group</span>{t('staff.staffCrumb')}
         </Link>
         <span className="material-symbols-outlined text-[14px]">chevron_right</span>
         <span className="text-on-surface font-semibold truncate max-w-[200px]">
-          {loadingUser ? '…' : (user?.username || `User #${userId}`)}
+          {loadingUser ? '…' : (user?.username || t('staff.userNumber', { id: userId }))}
         </span>
         {isSelf && (
-          <span className="font-label-sm text-[9px] bg-primary text-on-primary px-1.5 py-0.5 rounded font-mono font-bold">YOU</span>
+          <span className="font-label-sm text-[9px] bg-primary text-on-primary px-1.5 py-0.5 rounded font-mono font-bold">{t('common.you')}</span>
         )}
       </nav>
 
@@ -227,7 +236,7 @@ export default function UserDetailPage() {
                   {roleBadge.label}
                 </span>
                 <span className={`font-label-sm text-[9px] px-1.5 py-0.5 rounded font-mono font-bold ${user?.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'}`}>
-                  {user?.is_active ? 'ACTIVE' : 'INACTIVE'}
+                  {user?.is_active ? t('common.activeUpper') : t('common.inactiveUpper')}
                 </span>
                 {user?.status && (
                   <span className="font-label-sm text-[9px] bg-surface-container text-on-surface-variant px-1.5 py-0.5 rounded font-mono">
@@ -241,13 +250,13 @@ export default function UserDetailPage() {
                   : user?.username}
               </h1>
               <span className="font-label-sm text-[11px] text-outline font-mono">
-                @{user?.username} • {user?.email || 'no email'}
+                @{user?.username} • {user?.email || t('common.noEmail')}
               </span>
             </div>
             <div className="flex flex-col items-end shrink-0 gap-1">
               <span className="font-label-sm text-[9px] text-on-surface-variant font-mono">ID: {user?.id}</span>
               <span className="font-label-sm text-[10px] text-on-surface-variant">
-                Joined {user?.date_joined ? new Date(user.date_joined).toLocaleDateString() : '—'}
+                {t('staff.joined', { date: user?.date_joined ? new Date(user.date_joined).toLocaleDateString() : '—' })}
               </span>
             </div>
           </>
@@ -267,13 +276,13 @@ export default function UserDetailPage() {
                 : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
-            {tab}
+            {t(`staff.${tab}`)}
           </button>
         ))}
       </div>
 
       {/* ── Profile Tab ──────────────────────────────────────────── */}
-      {activeTab === 'Profile' && (
+      {activeTab === 'profile' && (
         <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30">
           {loadingUser ? (
             <div className="p-space-lg animate-pulse space-y-3">
@@ -281,17 +290,17 @@ export default function UserDetailPage() {
             </div>
           ) : (
             <>
-              <InfoRow label="Username"     value={<span className="font-mono">@{user?.username}</span>} />
-              <InfoRow label="Full Name"    value={[user?.first_name, user?.last_name].filter(Boolean).join(' ') || '—'} />
-              <InfoRow label="Email"        value={user?.email || '—'} />
-              <InfoRow label="Role"         value={roleBadge.label} />
-              <InfoRow label="Status"       value={user?.status || (user?.is_active ? 'Active' : 'Inactive')} />
-              <InfoRow label="Superuser"    value={user?.is_superuser ? '✓ Yes' : '✗ No'} />
-              <InfoRow label="Staff Access" value={user?.is_staff ? '✓ Yes' : '✗ No'} />
-              <InfoRow label="Date Joined"  value={user?.date_joined ? new Date(user.date_joined).toLocaleString() : '—'} />
-              <InfoRow label="Last Login"   value={user?.last_login ? new Date(user.last_login).toLocaleString() : 'Never'} />
+              <InfoRow label={t('common.username')}     value={<span className="font-mono">@{user?.username}</span>} />
+              <InfoRow label={t('common.fullName')}    value={[user?.first_name, user?.last_name].filter(Boolean).join(' ') || '—'} />
+              <InfoRow label={t('common.email')}        value={user?.email || '—'} />
+              <InfoRow label={t('common.role')}         value={roleBadge.label} />
+              <InfoRow label={t('common.status')}       value={user?.status || (user?.is_active ? t('common.active') : t('common.inactive'))} />
+              <InfoRow label={t('common.superuser')}    value={user?.is_superuser ? t('common.yesCheck') : t('common.noCheck')} />
+              <InfoRow label={t('common.staffAccess')} value={user?.is_staff ? t('common.yesCheck') : t('common.noCheck')} />
+              <InfoRow label={t('common.dateJoined')}  value={user?.date_joined ? new Date(user.date_joined).toLocaleString() : '—'} />
+              <InfoRow label={t('common.lastLogin')}   value={user?.last_login ? new Date(user.last_login).toLocaleString() : t('common.never')} />
               <InfoRow
-                label="Stores"
+                label={t('common.stores')}
                 value={(user?.store_details || []).map((s) => s.code).join(', ') || '—'}
               />
             </>
@@ -299,15 +308,15 @@ export default function UserDetailPage() {
         </div>
       )}
 
-      {activeTab === 'Profile' && canManage && !loadingUser && (
+      {activeTab === 'profile' && canManage && !loadingUser && (
         <div className="grid grid-cols-1 gap-space-md lg:grid-cols-2">
           <form onSubmit={saveProfile} className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-space-md space-y-3">
-            <h2 className="font-headline-sm text-on-surface">Edit credentials</h2>
+            <h2 className="font-headline-sm text-on-surface">{t('staff.editCredentials')}</h2>
             {credentialError && <p className="rounded-lg bg-error-container p-2 text-sm text-on-error-container">{credentialError}</p>}
             {credentialMsg && <p className="rounded-lg bg-[#ecfdf5] p-2 text-sm text-[#047857]">{credentialMsg}</p>}
             {['username', 'first_name', 'last_name', 'email'].map((key) => (
               <label key={key} className="flex flex-col gap-1 text-sm font-semibold text-on-surface">
-                {key.replace('_', ' ')}
+                {fieldLabels[key]}
                 <input
                   value={form[key]}
                   onChange={(e) => setProfileForm({ ...form, [key]: e.target.value })}
@@ -317,7 +326,7 @@ export default function UserDetailPage() {
             ))}
             {(me?.is_staff || me?.is_superuser || me?.status === 'owner') && (
               <fieldset>
-                <legend className="mb-1 text-sm font-semibold">Assigned stores</legend>
+                <legend className="mb-1 text-sm font-semibold">{t('staff.assignedStores')}</legend>
                 <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-outline-variant/30 p-2">
                   {stores.map((store) => {
                     const checked = assignedStoreIds.includes(Number(store.id));
@@ -342,14 +351,14 @@ export default function UserDetailPage() {
               </fieldset>
             )}
             <button type="submit" disabled={savingProfile} className="h-10 w-full rounded-lg bg-primary font-semibold text-on-primary disabled:opacity-50">
-              {savingProfile ? 'Saving…' : 'Save profile'}
+              {savingProfile ? t('common.saving') : t('staff.saveProfile')}
             </button>
           </form>
           <form onSubmit={savePassword} className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-space-md space-y-3">
-            <h2 className="font-headline-sm text-on-surface">Change password</h2>
+            <h2 className="font-headline-sm text-on-surface">{t('staff.changePassword')}</h2>
             {isSelf && (
               <label className="flex flex-col gap-1 text-sm font-semibold">
-                Current password
+                {t('staff.currentPassword')}
                 <input
                   type="password"
                   value={passwordForm.current_password}
@@ -360,7 +369,7 @@ export default function UserDetailPage() {
               </label>
             )}
             <label className="flex flex-col gap-1 text-sm font-semibold">
-              New password
+              {t('staff.newPassword')}
               <input
                 type="password"
                 required
@@ -370,7 +379,7 @@ export default function UserDetailPage() {
               />
             </label>
             <label className="flex flex-col gap-1 text-sm font-semibold">
-              Confirm new password
+              {t('staff.confirmPassword')}
               <input
                 type="password"
                 required
@@ -380,37 +389,37 @@ export default function UserDetailPage() {
               />
             </label>
             <button type="submit" disabled={savingPassword} className="h-10 w-full rounded-lg bg-secondary font-semibold text-on-secondary disabled:opacity-50">
-              {savingPassword ? 'Updating…' : 'Update password'}
+              {savingPassword ? t('common.updating') : t('staff.updatePassword')}
             </button>
           </form>
         </div>
       )}
 
       {/* ── Activity Tab ─────────────────────────────────────────── */}
-      {activeTab === 'Activity' && (
+      {activeTab === 'activity' && (
         <div className="space-y-space-sm">
           {/* Session info card */}
           <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md space-y-3">
             <div className="flex items-center gap-2 pb-2 border-b border-outline-variant/20">
               <span className="material-symbols-outlined text-[18px] text-primary">lock</span>
-              <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold">Auth & Session</span>
+              <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold">{t('staff.authSession')}</span>
             </div>
-            <InfoRow label="Username"     value={<span className="font-mono">@{user?.username}</span>} />
-            <InfoRow label="Last Login"   value={user?.last_login ? new Date(user.last_login).toLocaleString() : 'Never'} />
-            <InfoRow label="Is Active"    value={user?.is_active ? '✓ Active' : '✗ Disabled'} />
+            <InfoRow label={t('common.username')}     value={<span className="font-mono">@{user?.username}</span>} />
+            <InfoRow label={t('common.lastLogin')}   value={user?.last_login ? new Date(user.last_login).toLocaleString() : t('common.never')} />
+            <InfoRow label={t('staff.isActive')}    value={user?.is_active ? t('staff.activeCheck') : t('staff.disabledCheck')} />
           </div>
 
           {/* Permissions summary */}
           <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md space-y-3">
             <div className="flex items-center gap-2 pb-2 border-b border-outline-variant/20">
               <span className="material-symbols-outlined text-[18px] text-secondary">verified_user</span>
-              <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold">Permissions</span>
+              <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold">{t('staff.permissions')}</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { label: 'Superuser',   val: user?.is_superuser, icon: 'admin_panel_settings' },
-                { label: 'Staff',       val: user?.is_staff,      icon: 'badge' },
-                { label: 'Active',      val: user?.is_active,     icon: 'check_circle' },
+                { label: t('common.superuser'),   val: user?.is_superuser, icon: 'admin_panel_settings' },
+                { label: t('staff.staffRole'),       val: user?.is_staff,      icon: 'badge' },
+                { label: t('common.active'),      val: user?.is_active,     icon: 'check_circle' },
               ].map(({ label, val, icon }) => (
                 <div key={label} className={`flex items-center gap-2 p-3 rounded-lg border ${val ? 'border-[#047857]/30 bg-[#ecfdf5]' : 'border-outline-variant/20 bg-surface-container-low'}`}>
                   <span className={`material-symbols-outlined text-[18px] ${val ? 'text-[#047857]' : 'text-on-surface-variant'}`}>{icon}</span>
@@ -423,24 +432,24 @@ export default function UserDetailPage() {
       )}
 
       {/* ── Ledger Tab ───────────────────────────────────────────── */}
-      {activeTab === 'Ledger' && (
+      {activeTab === 'ledger' && (
         <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 overflow-hidden">
           <div className="p-space-md border-b border-outline-variant/20 flex items-center justify-between">
             <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">
-              Activity Ledger — @{user?.username}
+              {t('staff.activityLedger', { username: user?.username })}
             </span>
             <span className="font-label-sm text-[10px] font-mono text-on-surface-variant">
-              {loadingLedger ? 'Loading…' : `${ledgerEntries.length} Entries`}
+              {loadingLedger ? t('common.loading') : t('staff.entries', { count: ledgerEntries.length })}
             </span>
           </div>
           <div>
             {ledgerEntries.map((entry) => (
-              <LedgerEntryRow key={entry.id} entry={entry} />
+              <LedgerEntryRow key={entry.id} entry={entry} t={t} />
             ))}
             {!loadingLedger && ledgerEntries.length === 0 && (
               <div className="py-16 text-center text-on-surface-variant font-body-md">
                 <span className="material-symbols-outlined text-[48px] block mb-2 opacity-40">receipt_long</span>
-                No ledger entries attributed to this user.
+                {t('staff.noLedger')}
               </div>
             )}
           </div>

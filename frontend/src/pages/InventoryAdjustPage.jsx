@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,7 +24,7 @@ function relationId(value) {
   return value == null ? '' : String(value);
 }
 
-function normalizeInventory(records, variants, products, categories, stores) {
+function normalizeInventory(records, variants, products, categories, stores, t) {
   const variantById = new Map(variants.map((variant) => [String(variant.id), variant]));
   const productById = new Map(products.map((product) => [String(product.id), product]));
   const categoryById = new Map(categories.map((category) => [String(category.id), category.name]));
@@ -41,19 +42,20 @@ function normalizeInventory(records, variants, products, categories, stores) {
       variantId,
       sku: record.variant_sku || variant?.sku || variantId,
       barcode: record.variant_barcode || variant?.barcode || '',
-      name: record.product_name || variant?.product_name || product?.name || 'Unknown product',
+      name: record.product_name || variant?.product_name || product?.name || t('common.unknownProduct'),
       size: record.variant_size || variant?.size || '',
       color: record.variant_color || variant?.color || '',
       categoryId,
       categoryName: product?.category_name || categoryById.get(categoryId) || '',
       quantity: Number(record.quantity_on_hand || 0),
       storeId,
-      storeName: record.store_name || store?.name || 'Central storage',
+      storeName: record.store_name || store?.name || t('nav.centralStorage'),
     };
   });
 }
 
 export default function InventoryAdjustPage() {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { activeStore } = useStore();
@@ -127,8 +129,8 @@ export default function InventoryAdjustPage() {
     attentionHasMore: Boolean(inventoryQuery.data?.attention_has_more),
   };
   const inventory = useMemo(
-    () => normalizeInventory(rawInventory, variants, products, categories, stores),
-    [rawInventory, variants, products, categories, stores],
+    () => normalizeInventory(rawInventory, variants, products, categories, stores, t),
+    [rawInventory, variants, products, categories, stores, t],
   );
   const attentionRows = useMemo(
     () => normalizeInventory(
@@ -137,8 +139,9 @@ export default function InventoryAdjustPage() {
       products,
       categories,
       stores,
+      t,
     ),
-    [inventoryQuery.data?.attention, variants, products, categories, stores],
+    [inventoryQuery.data?.attention, variants, products, categories, stores, t],
   );
 
   const [transferSource, setTransferSource] = useState('storage');
@@ -156,8 +159,9 @@ export default function InventoryAdjustPage() {
       products,
       categories,
       stores,
+      t,
     ),
-    [transferInventoryQuery.data, variants, products, categories, stores],
+    [transferInventoryQuery.data, variants, products, categories, stores, t],
   );
   const adjustedRowId = searchParams.get('variant') || '';
   const preselectedItem = inventory.find((row) => row.variantId === adjustedRowId) || null;
@@ -200,12 +204,13 @@ export default function InventoryAdjustPage() {
           products,
           categories,
           stores,
+          t,
         );
         const latestRow = latestInventory.find((row) =>
           row.variantId === String(payload.variantId) && row.storeId === payload.store);
         const available = latestRow?.quantity || 0;
         if (payload.quantity > available) {
-          throw new Error(`Stock changed before this adjustment. Only ${available} units remain.`);
+          throw new Error(t('inventory.stockChanged', { count: available }));
         }
       }
       return adjustInventory(payload);
@@ -240,7 +245,7 @@ export default function InventoryAdjustPage() {
       } catch (error) {
         if (completed) {
           const partialError = new Error(
-            `Transfer partially completed: ${completed} of ${lines.length} items moved. ${error.message}`,
+            t('inventory.partialTransfer', { done: completed, total: lines.length, detail: error.message }),
           );
           partialError.completedVariantIds = completedVariantIds;
           throw partialError;
@@ -250,7 +255,7 @@ export default function InventoryAdjustPage() {
       return completed;
     },
     onSuccess: async (count) => {
-      setNotice(`Transfer complete. ${count} item${count === 1 ? '' : 's'} moved.`);
+      setNotice(t('inventory.transferComplete', { count }));
       await invalidateInventory();
     },
     onError: async (error) => {
@@ -266,6 +271,7 @@ export default function InventoryAdjustPage() {
       products,
       categories,
       stores,
+      t,
     );
     console.log(latestInventory,payload)
     for (const line of payload.lines) {
@@ -273,7 +279,7 @@ export default function InventoryAdjustPage() {
         row.variantId === line.id && row.storeId === payload.fromStore);
       if (!current || line.quantity > current.quantity) {
         const available = current?.quantity || 0;
-        throw new Error(`${line.sku}: stock changed; only ${available} units are now available.`);
+        throw new Error(t('inventory.lineStockChanged', { sku: line.sku, count: available }));
       }
     }
     return transferMutation.mutateAsync(payload);
@@ -294,21 +300,21 @@ export default function InventoryAdjustPage() {
     <div className="mx-auto w-full max-w-7xl space-y-4 pb-12">
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <p className="font-label-sm font-semibold uppercase tracking-wider text-secondary">Stock control</p>
-          <h1 className="mt-1 font-headline-lg text-on-surface">Store inventory</h1>
+          <p className="font-label-sm font-semibold uppercase tracking-wider text-secondary">{t('inventory.kicker')}</p>
+          <h1 className="mt-1 font-headline-lg text-on-surface">{t('inventory.title')}</h1>
           <p className="mt-1 max-w-2xl text-sm text-on-surface-variant">
-            Transfer stock between Central Storage and stores, or adjust quantities already on hand. New product stock is created with the catalog, not here.
+            {t('inventory.help')}
           </p>
         </div>
         <Link to="/backend/ledger" className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-outline-variant/50 px-4 text-sm font-semibold text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary sm:self-auto">
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
-          View stock ledger
+          {t('inventory.viewLedger')}
         </Link>
       </header>
 
       {relatedError && (
         <div role="alert" className="rounded-lg bg-error-container p-3 text-sm text-on-error-container">
-          Supporting store/catalog data could not be loaded: {relatedError.message}
+          {t('inventory.supportLoadFailed', { detail: relatedError.message })}
         </div>
       )}
       {notice && (
@@ -317,12 +323,12 @@ export default function InventoryAdjustPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Inventory actions">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t('inventory.actions')}>
         <button type="button" aria-pressed={workflow === 'stock'} onClick={() => { setWorkflow('stock'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'stock' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
-          Adjust stock
+          {t('inventory.adjustStock')}
         </button>
         <button type="button" aria-pressed={workflow === 'transfer'} onClick={() => { setWorkflow('transfer'); setNotice(''); }} className={`h-10 rounded-lg px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${workflow === 'transfer' ? 'bg-primary text-on-primary' : 'border border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container'}`}>
-          Transfer stock
+          {t('inventory.transferStock')}
         </button>
       </div>
 

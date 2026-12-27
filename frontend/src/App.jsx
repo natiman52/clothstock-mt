@@ -1,7 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { useAuth } from './context';
 import AppRoutes from './routes';
 
 function App() {
+  const { t } = useTranslation();
   const { isLoading } = useAuth();
 
   if (isLoading) {
@@ -12,7 +14,7 @@ function App() {
             <span className="material-symbols-outlined text-[22px]">hub</span>
           </div>
           <span className="font-label-sm text-label-sm text-on-surface-variant tracking-wider uppercase font-semibold">
-            Connecting to Local Node...
+            {t('app.connecting')}
           </span>
         </div>
       </div>

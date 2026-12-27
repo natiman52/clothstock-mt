@@ -1,0 +1,51 @@
+{
+  "language": {
+    "label": "Language"
+  },
+  "app": {
+    "starting": "Starting POS node...",
+    "checking": "Checking terminal setup...",
+    "retry": "Retry",
+    "setupFailed": "Failed to check terminal setup.",
+    "checkoutTerminal": "Checkout Terminal",
+    "localTerminal": "Local Terminal",
+    "noStore": "NO STORE",
+    "browserPreview": "BROWSER PREVIEW",
+    "directSale": "Direct Sale: {{state}}",
+    "on": "ON",
+    "off": "OFF",
+    "directSaleOn": "Scan records a sale immediately",
+    "directSaleOff": "Scan adds the SKU to the cart",
+    "cloudReady": "CLOUD: READY",
+    "cloudOffline": "CLOUD: OFFLINE",
+    "mutations": "{{count}} MUTATIONS",
+    "syncTitle": "Sync with ClothStock"
+  },
+  "nav": {
+    "checkout": "Checkout",
+    "products": "Products",
+    "variants": "Variants",
+    "categories": "Categories",
+    "sales": "Sales History",
+    "barcodes": "Barcode labels",
+    "settings": "Sync & Settings"
+  },
+  "onboarding": {
+    "firstLaunch": "First launch",
+    "enrollment": "TERMINAL ENROLLMENT",
+    "intro": "Bind this terminal to a retail store, or leave the store code blank for Main Storage. After enrollment it opens checkout until you sign out to change store.",
+    "storeCode": "Store code (optional)",
+    "storePlaceholder": "Leave empty for Main Storage",
+    "storeHelp": "Leave blank to enroll against central warehouse inventory. Enter a retail store code to bind this terminal to a branch.",
+    "username": "Username",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "enrolling": "Enrolling terminal…",
+    "enroll": "Enroll this terminal",
+    "footnote": "Requires ClothStock at the configured API URL. Password is hashed with Argon2 locally; plaintext is never saved.",
+    "usernameRequired": "Username is required.",
+    "passwordLength": "Password must be at least {{count}} characters.",
+    "passwordMismatch": "Password confirmation does not match.",
+    "failed": "Onboarding failed. Check the network connection to ClothStock."
+  }
+}

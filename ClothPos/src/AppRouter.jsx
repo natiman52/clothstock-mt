@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { pos } from './api/pos';
 import App from './App';
@@ -11,6 +12,7 @@ import SettingsPage from './pages/SettingsPage';
 import BarcodesPage from './pages/BarcodesPage';
 
 function OnboardingRoute() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState({ type: 'checking' });
@@ -32,7 +34,7 @@ function OnboardingRoute() {
         if (active) {
           setStatus({
             type: 'error',
-            message: err?.message || 'Failed to check terminal setup.',
+            message: err?.message || t('app.setupFailed'),
           });
         }
       });
@@ -46,7 +48,7 @@ function OnboardingRoute() {
     return (
       <div className="min-h-screen bg-surface flex items-center justify-center">
         <span className="font-label-sm text-on-surface-variant tracking-wider uppercase font-semibold">
-          Checking terminal setup...
+          {t('app.checking')}
         </span>
       </div>
     );
@@ -61,7 +63,7 @@ function OnboardingRoute() {
           onClick={() => setAttempt((value) => value + 1)}
           className="rounded-lg bg-primary px-space-lg py-space-sm text-on-primary"
         >
-          Retry
+          {t('app.retry')}
         </button>
       </main>
     );

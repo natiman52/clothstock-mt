@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useAuth, useStore } from '../context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
 
 export function DashboardPage() {
+  const { t } = useTranslation();
   const { user, isOwner, logout } = useAuth();
   const { activeStore, setActiveStore, storesList } = useStore();
   const location = useLocation();
@@ -30,25 +33,28 @@ export function DashboardPage() {
   const navItems = [
     {
       to: '/backend',
-      label: 'Analytics & KPI',
+      label: t('nav.analytics'),
+      short: t('nav.analyticsShort'),
       icon: 'dashboard',
       badge: null,
       isActive: location.pathname === '/backend' || location.pathname === '/backend/analytics',
     },
     {
       to: '/backend/inventory',
-      label: 'Store Inventory',
+      label: t('nav.inventory'),
+      short: t('nav.inventoryShort'),
       icon: 'warehouse',
       badge: (
         <span className="font-label-sm text-[10px] bg-primary text-on-primary px-1.5 py-0.5 rounded font-mono font-bold">
-          ADJUST
+          {t('nav.adjust')}
         </span>
       ),
       isActive: location.pathname === '/backend/inventory',
     },
     {
       to: '/backend/catalog',
-      label: 'Catalog & Styles',
+      label: t('nav.catalog'),
+      short: t('nav.catalogShort'),
       icon: 'inventory_2',
       badge: (
         <span className="font-label-sm text-[10px] bg-surface-container text-on-surface-variant px-1.5 py-0.5 rounded font-mono">
@@ -59,35 +65,40 @@ export function DashboardPage() {
     },
     {
       to: '/backend/barcodes',
-      label: 'Barcode labels',
+      label: t('nav.barcodes'),
+      short: t('nav.barcodesShort'),
       icon: 'barcode_scanner',
       badge: null,
       isActive: location.pathname.startsWith('/backend/barcodes'),
     },
     {
       to: '/backend/banners',
-      label: 'Shop banners',
+      label: t('nav.banners'),
+      short: t('nav.bannersShort'),
       icon: 'view_carousel',
       badge: null,
       isActive: location.pathname.startsWith('/backend/banners'),
     },
     {
       to: '/backend/categories',
-      label: 'Categories',
+      label: t('nav.categories'),
+      short: t('nav.categoriesShort'),
       icon: 'category',
       badge: null,
       isActive: location.pathname.startsWith('/backend/categories'),
     },
     {
       to: '/backend/stores',
-      label: 'Stores',
+      label: t('nav.stores'),
+      short: t('nav.storesShort'),
       icon: 'storefront',
       badge: null,
       isActive: location.pathname.startsWith('/backend/stores'),
     },
     {
       to: '/backend/staff',
-      label: 'Staff & Access',
+      label: t('nav.staff'),
+      short: t('nav.staffShort'),
       icon: 'manage_accounts',
       badge: (
         <span className="font-label-sm text-[10px] bg-secondary-fixed text-on-secondary-fixed px-1.5 py-0.5 rounded font-mono font-bold">
@@ -98,35 +109,40 @@ export function DashboardPage() {
     },
     {
       to: '/backend/sales',
-      label: 'Sales',
+      label: t('nav.sales'),
+      short: t('nav.salesShort'),
       icon: 'receipt_long',
       badge: null,
       isActive: location.pathname.startsWith('/backend/sales'),
     },
     {
       to: '/backend/customers',
-      label: 'Customers',
+      label: t('nav.customers'),
+      short: t('nav.customersShort'),
       icon: 'account_balance_wallet',
       badge: null,
       isActive: location.pathname.startsWith('/backend/customers'),
     },
     {
       to: '/backend/discounts',
-      label: 'Discounts',
+      label: t('nav.discounts'),
+      short: t('nav.discountsShort'),
       icon: 'sell',
       badge: null,
       isActive: location.pathname.startsWith('/backend/discounts'),
     },
     {
       to: '/backend/ledger',
-      label: 'Stock Ledger',
+      label: t('nav.ledger'),
+      short: t('nav.ledgerShort'),
       icon: 'table_chart',
       badge: <span className="w-2 h-2 rounded-full bg-error animate-pulse" />,
       isActive: location.pathname.startsWith('/backend/ledger'),
     },
     {
       to: '/backend/settings',
-      label: 'Settings',
+      label: t('nav.settings'),
+      short: t('nav.settingsShort'),
       icon: 'settings',
       badge: null,
       isActive: location.pathname.startsWith('/backend/settings')
@@ -153,12 +169,12 @@ export function DashboardPage() {
                   ClothStock
                 </span>
                 <span className="font-label-sm text-[9px] text-outline uppercase tracking-wider font-semibold">
-                  Retail Grid v4.8
+                  {t('admin.retailGrid')}
                 </span>
               </div>
             </div>
             <span className="font-label-sm text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant border border-outline-variant/40 font-mono font-bold">
-              EDGE
+              {t('admin.edge')}
             </span>
           </div>
 
@@ -171,14 +187,14 @@ export function DashboardPage() {
               >
                 <div className="flex items-center gap-2.5">
                   <span className="material-symbols-outlined text-[18px]">storefront</span>
-                  <span className="font-body-md text-body-md">Shop</span>
+                  <span className="font-body-md text-body-md">{t('nav.shop')}</span>
                 </div>
                 <span className="font-label-sm text-[10px] bg-secondary-fixed text-on-secondary-fixed px-1.5 py-0.5 rounded font-mono font-bold">
-                  PUBLIC
+                  {t('nav.public')}
                 </span>
               </NavLink>
               <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">
-                Workspaces
+                {t('nav.workspaces')}
               </span>
             </div>
             <nav className="flex flex-col gap-1">
@@ -218,22 +234,22 @@ export function DashboardPage() {
                   {user?.username || 'Devon Vance'}
                 </span>
                 <span className="font-label-sm text-[10px] text-outline uppercase font-mono">
-                  {user?.status ? user.status.toUpperCase() : 'ROOT ADMIN'}
+                  {user?.status ? user.status.toUpperCase() : t('admin.rootAdmin')}
                 </span>
               </div>
             </div>
             <button
               type="button"
               onClick={logout}
-              title="Sign Out"
+              title={t('nav.signOut')}
               className="p-1.5 text-on-surface-variant hover:text-error hover:bg-surface-container-low transition-colors rounded"
             >
               <span className="material-symbols-outlined text-[18px]">logout</span>
             </button>
           </div>
           <div className="flex items-center justify-between pt-space-xs border-t border-outline-variant/20 px-space-xs text-outline font-label-sm text-[9px] font-mono">
-            <span>POS-NODE: #01A</span>
-            <span className="text-[#047857] font-semibold">CLOUD: ONLINE</span>
+            <span>{t('admin.posNode')}</span>
+            <span className="text-[#047857] font-semibold">{t('admin.cloudOnline')}</span>
           </div>
         </div>
       </aside>
@@ -263,8 +279,8 @@ export function DashboardPage() {
                   onChange={(e) => setActiveStore(e.target.value)}
                   className="bg-surface-container-low border border-outline-variant/40 rounded py-1 pl-2 pr-7 font-label-md text-label-md sm:text-body-md text-on-surface appearance-none focus:outline-none focus:border-secondary transition-colors cursor-pointer max-w-[200px] sm:max-w-none truncate font-medium"
                 >
-                  <option value="all">All locations</option>
-                  <option value="storage">Central storage</option>
+                  <option value="all">{t('nav.allLocations')}</option>
+                  <option value="storage">{t('nav.centralStorage')}</option>
                   {storesList.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.code} — {s.name}
@@ -280,7 +296,7 @@ export function DashboardPage() {
             {/* Cloud Directory Badge (Desktop only) */}
             <div className="hidden lg:flex items-center gap-2 font-label-md text-label-md text-on-surface-variant border-l border-outline-variant/40 pl-space-md">
               <span className="material-symbols-outlined text-[16px] text-outline">cloud</span>
-              <span>Cloud Sync Engine v4.8</span>
+              <span>{t('admin.cloudSync')}</span>
             </div>
           </div>
 
@@ -293,19 +309,21 @@ export function DashboardPage() {
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10b981]"></span>
               </span>
               <span className="font-label-sm text-[11px] font-medium text-on-surface hidden sm:inline">
-                Online
+                {t('nav.online')}
               </span>
               <span className="text-outline-variant font-label-sm hidden sm:inline">•</span>
               <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">
-                0 MUTATIONS
+                {t('admin.mutations', { count: 0 })}
               </span>
             </div>
+
+            <LanguageSwitcher tone="admin" />
 
             {/* Quick Refresh Button */}
             <button
               type="button"
               onClick={handleRefresh}
-              title="Force Refresh Data"
+              title={t('nav.refresh')}
               className="p-1.5 rounded hover:bg-surface-container hover:text-on-surface text-on-surface-variant transition-colors"
             >
               <span className={`material-symbols-outlined text-[18px] ${isRefreshing ? 'animate-spin' : ''}`}>
@@ -317,7 +335,7 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={logout}
-              title="Sign Out"
+              title={t('nav.signOut')}
               className="md:hidden p-1.5 rounded text-on-surface-variant hover:text-error transition-colors"
             >
               <span className="material-symbols-outlined text-[18px]">logout</span>
@@ -331,22 +349,22 @@ export function DashboardPage() {
             <div className="flex items-center gap-1.5 shrink-0">
               <span className="w-2 h-2 rounded-full bg-tertiary-fixed"></span>
               <span className="font-semibold uppercase tracking-wider text-surface-tint">
-                RBAC Authority
+                {t('admin.rbac')}
               </span>
             </div>
             <span className="text-on-primary-container hidden sm:inline">•</span>
             <span className="text-on-primary-container font-mono hidden sm:inline">
-              Central Policy Active
+              {t('admin.centralPolicy')}
             </span>
             <span className="text-on-primary-container">•</span>
             <span className="text-tertiary-fixed font-mono font-medium truncate">
-              Edge SQLite Active
+              {t('admin.edgeSqlite')}
             </span>
           </div>
           <div className="flex items-center gap-2 font-label-sm text-[10px] sm:text-label-sm text-on-primary-container shrink-0">
-            <span className="font-mono hidden md:inline">FIPS 140-2 Level 3</span>
+            <span className="font-mono hidden md:inline">{t('admin.fips')}</span>
             <span className="px-1.5 py-0.5 rounded bg-primary text-tertiary-fixed font-mono font-semibold text-[9px]">
-              ENCLAVE SECURE
+              {t('admin.enclaveSecure')}
             </span>
           </div>
         </div>
@@ -369,7 +387,7 @@ export function DashboardPage() {
               }`}
             >
               <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-              <span className="font-label-sm text-[10px] mt-0.5">{item.label.split(' ')[0]}</span>
+              <span className="font-label-sm text-[10px] mt-0.5">{item.short}</span>
             </NavLink>
           ))}
         </div>

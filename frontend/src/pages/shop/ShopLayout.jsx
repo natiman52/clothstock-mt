@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { adminPath } from '../../admin/paths';
+import LanguageSwitcher from '../../components/LanguageSwitcher';
 
 function navClass(isActive) {
   return `shop-label text-[14px] leading-[18px] ${isActive ? 'text-shop-primary' : 'text-shop-on-surface-variant hover:text-shop-on-surface'}`;
 }
 
 const links = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/#featured', label: 'Featured' },
-  { to: '/shop', label: 'Shop', end: true },
-  { to: '#about', label: 'About us' },
+  { to: '/', labelKey: 'shop.nav.home', end: true },
+  { to: '/#featured', labelKey: 'shop.nav.featured' },
+  { to: '/shop', labelKey: 'shop.nav.shop', end: true },
+  { to: '#about', labelKey: 'shop.nav.about' },
 ];
 
 export default function ShopLayout() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -34,7 +37,7 @@ export default function ShopLayout() {
           <div className="flex items-center gap-gutter-md">
             <button
               type="button"
-              aria-label="Open menu"
+              aria-label={t('shop.openMenu')}
               className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded bg-shop-surface-lowest text-shop-on-surface border border-shop-outline-variant"
               onClick={() => setMenuOpen((open) => !open)}
             >
@@ -60,7 +63,7 @@ export default function ShopLayout() {
                   return navClass(isActive && !location.hash);
                 }}
               >
-                {link.label}
+                {t(link.labelKey)}
               </NavLink>
             ))}
           </nav>
@@ -76,16 +79,17 @@ export default function ShopLayout() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search catalog"
+              placeholder={t('shop.searchPlaceholder')}
               className="w-52 h-10 px-3 rounded bg-shop-surface-lowest border border-shop-outline-variant text-[13px]"
             />
-            <button type="submit" className="inline-flex items-center justify-center w-10 h-10 rounded bg-shop-surface-lowest text-shop-on-surface border border-shop-outline-variant hover:bg-shop-surface-low" aria-label="Search store catalog">
+            <button type="submit" className="inline-flex items-center justify-center w-10 h-10 rounded bg-shop-surface-lowest text-shop-on-surface border border-shop-outline-variant hover:bg-shop-surface-low" aria-label={t('shop.search')}>
               <span className="material-symbols-outlined text-[18px]">search</span>
             </button>
           </form>
+          <LanguageSwitcher />
           <button
             type="button"
-            aria-label="Search store catalog"
+            aria-label={t('shop.search')}
             className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded bg-shop-surface-lowest text-shop-on-surface border border-shop-outline-variant"
             onClick={() => setSearchOpen((open) => !open)}
           >
@@ -107,10 +111,10 @@ export default function ShopLayout() {
               autoFocus
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search catalog"
+              placeholder={t('shop.searchPlaceholder')}
               className="flex-1 h-10 px-3 rounded bg-shop-surface-lowest border border-shop-outline-variant text-[13px]"
             />
-            <button type="submit" className="h-10 px-4 rounded bg-shop-primary text-shop-on-primary shop-label text-[12px]">Go</button>
+            <button type="submit" className="h-10 px-4 rounded bg-shop-primary text-shop-on-primary shop-label text-[12px]">{t('shop.go')}</button>
           </form>
         )}
         {menuOpen && (
@@ -118,11 +122,11 @@ export default function ShopLayout() {
             {links.map((link) => (
               link.to.startsWith('#') ? (
                 <a key={link.to} href={link.to} onClick={() => setMenuOpen(false)} className="shop-label text-[14px]">
-                  {link.label}
+                  {t(link.labelKey)}
                 </a>
               ) : (
                 <Link key={link.to} to={link.to} onClick={() => setMenuOpen(false)} className="shop-label text-[14px]">
-                  {link.label}
+                  {t(link.labelKey)}
                 </Link>
               )
             ))}
@@ -134,31 +138,31 @@ export default function ShopLayout() {
         <div className="max-w-6xl mx-auto px-page-margin md:px-gutter-xl py-section flex flex-col gap-gutter-xl">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-xl">
             <section className="md:col-span-5">
-              <h2 className="shop-title text-[15px] mb-gutter-sm">About Us</h2>
+              <h2 className="shop-title text-[15px] mb-gutter-sm">{t('shop.aboutTitle')}</h2>
               <p className="text-[14px] leading-5 text-shop-on-inverse/80">
-                Shutabug curates authentic Eritrean clay jebena sets, handwoven cotton netela textiles, mesob baskets, and small-batch berbere and highland buna.
+                {t('shop.aboutBody')}
               </p>
             </section>
             <section className="md:col-span-4">
-              <h2 className="shop-title text-[15px] mb-gutter-sm">Contact Us</h2>
+              <h2 className="shop-title text-[15px] mb-gutter-sm">{t('shop.contactTitle')}</h2>
               <div className="flex flex-col gap-1 text-[14px] leading-5 text-shop-on-inverse/80">
                 <a href="mailto:support@shutabug.com" className="hover:underline">support@shutabug.com</a>
-                <span>Mon–Fri, 9am–6pm PST · +1 (503) 555-0194</span>
+                <span>{t('shop.hours')}</span>
                 <span>418 NW 11th Ave, Portland, OR 97209</span>
               </div>
             </section>
             <section className="md:col-span-3">
-              <h2 className="shop-title text-[15px] mb-gutter-sm">Customer Care</h2>
+              <h2 className="shop-title text-[15px] mb-gutter-sm">{t('shop.careTitle')}</h2>
               <div className="flex flex-col gap-1.5">
-                <Link to="/shop" className="shop-label text-[12px] text-shop-on-inverse/80 hover:underline">Shop All Goods</Link>
-                <Link to="/policies" className="shop-label text-[12px] text-shop-on-inverse/80 hover:underline">Shipping & Returns</Link>
+                <Link to="/shop" className="shop-label text-[12px] text-shop-on-inverse/80 hover:underline">{t('shop.shopAll')}</Link>
+                <Link to="/policies" className="shop-label text-[12px] text-shop-on-inverse/80 hover:underline">{t('shop.shipping')}</Link>
               </div>
             </section>
           </div>
           <div className="border-t border-shop-outline/30 pt-gutter-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-            <span className="font-mono text-[11px] text-shop-on-inverse/70">© 2026 Shutabug · Eritrean Artisan Goods</span>
+            <span className="font-mono text-[11px] text-shop-on-inverse/70">{t('shop.copyright')}</span>
             <Link to={adminPath()} className="shop-label text-[12px] text-shop-on-inverse hover:underline">
-              Dashboard
+              {t('shop.dashboard')}
             </Link>
           </div>
         </div>

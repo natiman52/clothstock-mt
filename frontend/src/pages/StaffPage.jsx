@@ -1,14 +1,15 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context';
 import apiClient from '../api/client';
 import { formatApiError } from '../utils/apiError';
 
-function getRoleMeta(u) {
-  if (u.is_superuser) return { label: 'Root Admin', cls: 'bg-primary text-on-primary', role: 'owner' };
-  if (u.is_staff)     return { label: 'Staff',      cls: 'bg-secondary text-on-secondary', role: 'owner' };
-  return                     { label: 'Worker',     cls: 'bg-secondary-fixed text-on-secondary-fixed', role: 'worker' };
+function getRoleMeta(u, t) {
+  if (u.is_superuser) return { label: t('staff.rootAdmin'), cls: 'bg-primary text-on-primary', role: 'owner' };
+  if (u.is_staff)     return { label: t('staff.staffRole'),      cls: 'bg-secondary text-on-secondary', role: 'owner' };
+  return                     { label: t('staff.worker'),     cls: 'bg-secondary-fixed text-on-secondary-fixed', role: 'worker' };
 }
 
 function getInitials(u) {
@@ -17,6 +18,7 @@ function getInitials(u) {
 }
 
 export default function StaffPage() {
+  const { t } = useTranslation();
   const { user: me } = useAuth();
   const queryClient = useQueryClient();
   const [staffSearch, setStaffSearch] = useState('');
@@ -53,10 +55,8 @@ export default function StaffPage() {
     username: u.username,
     staffId: `#USR-${String(u.id).padStart(4, '0')}`,
     role: u.is_superuser || u.is_staff ? 'owner' : 'worker',
-    roleMeta: getRoleMeta(u),
-    status: u.is_active ? 'Active' : 'Inactive',
+    roleMeta: getRoleMeta(u, t),
     isActive: u.is_active,
-    lastLogin: u.last_login ? new Date(u.last_login).toLocaleString() : 'Never',
     lastLoginRaw: u.last_login || null,
     dateJoined: u.date_joined || null,
     initials: getInitials(u),
@@ -127,11 +127,17 @@ export default function StaffPage() {
       setIsProvisionDrawerOpen(false);
       setNewStaff({ username: '', first_name: '', last_name: '', email: '', password: '', role: 'worker', stores: [] });
     } catch (err) {
-      setProvisionError(formatApiError(err, 'Could not create the user. Check the details and try again.'));
+      setProvisionError(formatApiError(err, t('staff.createFailed')));
     } finally {
       setIsProvisioning(false);
     }
   };
+
+  const sortLabel = staffSortBy === 'name_desc'
+    ? t('common.nameZa')
+    : staffSortBy === 'joined_desc'
+      ? t('staff.recentlyJoined')
+      : t('staff.lastLogin');
 
   return (
     <main className="flex-1 p-3 sm:p-space-lg max-w-7xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
@@ -139,24 +145,24 @@ export default function StaffPage() {
       <div className="bg-surface-container-lowest p-space-md sm:p-space-lg rounded-xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-space-md">
         <div className="flex flex-col">
           <div className="flex items-center gap-2">
-            <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">Security &amp; Permissions</span>
+            <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">{t('staff.kicker')}</span>
           </div>
-          <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">Staff &amp; Access Management</h1>
+          <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">{t('staff.title')}</h1>
           <p className="font-body-md text-body-sm sm:text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
-            Manage retail staff, store cashiers, and provision system administrator credentials.
+            {t('staff.subtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2 sm:gap-space-md flex-wrap shrink-0">
           <div className="hidden xl:flex items-center gap-space-lg px-space-md py-1 rounded bg-surface-container-low shadow-sm">
             <div className="flex flex-col">
-              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Enrolled Staff</span>
+              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">{t('staff.enrolled')}</span>
               <span className="font-headline-sm text-body-lg text-primary font-mono font-bold">
-                {isLoading ? '…' : `${staffList.length} Users`}
+                {isLoading ? '…' : t('staff.usersCount', { count: staffList.length })}
               </span>
             </div>
             <div className="h-6 w-px bg-surface-container-highest" />
             <div className="flex flex-col">
-              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Showing</span>
+              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">{t('common.showing')}</span>
               <span className="font-headline-sm text-body-lg text-secondary font-mono font-bold">
                 {isLoading ? '…' : filteredStaff.length}
               </span>
@@ -168,7 +174,7 @@ export default function StaffPage() {
             className="h-10 px-space-md sm:px-space-lg bg-primary hover:bg-primary-container text-on-primary font-body-md text-body-md font-semibold rounded-lg shadow-sm flex items-center gap-2 transition-all active:scale-95"
           >
             <span className="material-symbols-outlined text-[18px]">person_add</span>
-            <span>Provision Staff</span>
+            <span>{t('staff.provision')}</span>
           </button>
         </div>
       </div>
@@ -183,7 +189,7 @@ export default function StaffPage() {
               type="text"
               value={staffSearch}
               onChange={(e) => setStaffSearch(e.target.value)}
-              placeholder="Search by name, username, email, or ID..."
+              placeholder={t('staff.searchPlaceholder')}
               className="w-full h-10 pl-9 pr-8 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary transition-all"
             />
             {staffSearch && (
@@ -198,9 +204,9 @@ export default function StaffPage() {
               onChange={(e) => setStaffRoleFilter(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="all">All Roles</option>
-              <option value="owner">Admin / Staff</option>
-              <option value="worker">Worker / Cashier</option>
+              <option value="all">{t('staff.allRoles')}</option>
+              <option value="owner">{t('staff.adminStaff')}</option>
+              <option value="worker">{t('staff.workerCashier')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -212,9 +218,9 @@ export default function StaffPage() {
               onChange={(e) => setStaffStatusFilter(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="all">All Status</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+              <option value="all">{t('common.allStatus')}</option>
+              <option value="active">{t('common.active')}</option>
+              <option value="inactive">{t('common.inactive')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -226,10 +232,10 @@ export default function StaffPage() {
               onChange={(e) => setStaffSortBy(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="name_asc">Name (A–Z)</option>
-              <option value="name_desc">Name (Z–A)</option>
-              <option value="joined_desc">Recently Joined</option>
-              <option value="login_desc">Last Login</option>
+              <option value="name_asc">{t('common.nameAsc')}</option>
+              <option value="name_desc">{t('common.nameDesc')}</option>
+              <option value="joined_desc">{t('staff.recentlyJoined')}</option>
+              <option value="login_desc">{t('staff.lastLogin')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -240,7 +246,7 @@ export default function StaffPage() {
               onClick={resetFilters}
               className="h-10 px-3 text-error hover:bg-error-container/30 rounded-lg font-label-md text-label-md font-semibold transition-colors cursor-pointer shrink-0"
             >
-              Reset Filters
+              {t('common.resetFilters')}
             </button>
           )}
         </div>
@@ -248,33 +254,33 @@ export default function StaffPage() {
         {/* Active filter chips */}
         {activeFiltersCount > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-            <span className="text-outline font-medium">Active filters:</span>
+            <span className="text-outline font-medium">{t('common.activeFilters')}</span>
             {staffSearch && (
               <span className="inline-flex items-center gap-1 bg-surface-container px-2 py-0.5 rounded-full text-on-surface">
-                Search: &quot;{staffSearch}&quot;
+                {t('common.searchChip', { value: staffSearch })}
                 <button onClick={() => setStaffSearch('')} className="hover:text-error cursor-pointer">✕</button>
               </span>
             )}
             {staffRoleFilter !== 'all' && (
               <span className="inline-flex items-center gap-1 bg-secondary-fixed/50 text-on-secondary-fixed px-2 py-0.5 rounded-full">
-                Role: {staffRoleFilter === 'owner' ? 'Admin / Staff' : 'Worker'}
+                {t('common.roleChip', { value: staffRoleFilter === 'owner' ? t('staff.adminStaff') : t('staff.worker') })}
                 <button onClick={() => setStaffRoleFilter('all')} className="hover:opacity-70 cursor-pointer">✕</button>
               </span>
             )}
             {staffStatusFilter !== 'all' && (
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${staffStatusFilter === 'active' ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'}`}>
-                Status: {staffStatusFilter === 'active' ? 'Active' : 'Inactive'}
+                {t('common.statusChip', { value: staffStatusFilter === 'active' ? t('common.active') : t('common.inactive') })}
                 <button onClick={() => setStaffStatusFilter('all')} className="hover:opacity-70 cursor-pointer">✕</button>
               </span>
             )}
             {staffSortBy !== 'name_asc' && (
               <span className="inline-flex items-center gap-1 bg-surface-container px-2 py-0.5 rounded-full text-on-surface">
-                Sort: {staffSortBy === 'name_desc' ? 'Name Z–A' : staffSortBy === 'joined_desc' ? 'Recently Joined' : 'Last Login'}
+                {t('common.sortChip', { value: sortLabel })}
                 <button onClick={() => setStaffSortBy('name_asc')} className="hover:text-error cursor-pointer">✕</button>
               </span>
             )}
             <span className="text-outline ml-auto font-mono">
-              {filteredStaff.length} of {staffList.length} users
+              {t('staff.ofUsers', { shown: filteredStaff.length, total: staffList.length })}
             </span>
           </div>
         )}
@@ -283,13 +289,13 @@ export default function StaffPage() {
       {/* Loading / Error states */}
       {isLoading && (
         <div className="bg-surface-container-lowest rounded-xl p-space-lg text-center text-on-surface-variant animate-pulse font-body-md">
-          Loading staff…
+          {t('staff.loading')}
         </div>
       )}
       {isError && (
         <div className="bg-error-container text-on-error-container rounded-xl p-space-md font-body-md flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px]">error</span>
-          Failed to load staff list. Ensure you have admin access.
+          {t('staff.fetchFailed')}
         </div>
       )}
 
@@ -299,7 +305,7 @@ export default function StaffPage() {
           <table className="w-full text-left border-collapse">
             <thead className="bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider border-b border-outline-variant/30">
               <tr>
-                {['Staff Identity', 'Role', 'Last Login', 'Status', 'Actions'].map((h, i) => (
+                {[t('staff.identity'), t('common.role'), t('staff.lastLogin'), t('common.status'), t('common.actions')].map((h, i) => (
                   <th key={h} className={`py-3 px-space-md font-semibold ${i === 4 ? 'text-right' : ''}`}>{h}</th>
                 ))}
               </tr>
@@ -315,7 +321,7 @@ export default function StaffPage() {
                       <div className="flex flex-col min-w-0">
                         <span className="font-body-md font-semibold text-on-surface truncate">
                           {staff.name}
-                          {staff.isSelf && <span className="ml-1.5 font-label-sm text-[9px] bg-primary text-on-primary px-1 py-0.5 rounded font-mono align-middle">YOU</span>}
+                          {staff.isSelf && <span className="ml-1.5 font-label-sm text-[9px] bg-primary text-on-primary px-1 py-0.5 rounded font-mono align-middle">{t('common.you')}</span>}
                         </span>
                         <span className="font-label-sm text-[10px] text-outline font-mono">@{staff.username} • {staff.email}</span>
                       </div>
@@ -327,18 +333,18 @@ export default function StaffPage() {
                     </span>
                   </td>
                   <td className="py-3.5 px-space-md font-label-sm text-[11px] text-on-surface-variant font-mono">
-                    {staff.lastLogin}
+                    {staff.lastLoginRaw ? new Date(staff.lastLoginRaw).toLocaleString() : t('common.never')}
                   </td>
                   <td className="py-3.5 px-space-md">
                     <div className="flex items-center gap-1 text-[11px] font-medium">
-                      <span className={`w-1.5 h-1.5 rounded-full ${staff.status === 'Active' ? 'bg-[#10b981]' : 'bg-outline'}`} />
-                      <span className={staff.status === 'Active' ? 'text-[#047857]' : 'text-on-surface-variant'}>{staff.status}</span>
+                      <span className={`w-1.5 h-1.5 rounded-full ${staff.isActive ? 'bg-[#10b981]' : 'bg-outline'}`} />
+                      <span className={staff.isActive ? 'text-[#047857]' : 'text-on-surface-variant'}>{staff.isActive ? t('common.active') : t('common.inactive')}</span>
                     </div>
                   </td>
                   <td className="py-3.5 px-space-md text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Link to={`/backend/staff/${staff.id}`} className="h-8 px-2 rounded text-xs font-semibold text-primary hover:underline" title="Edit staff">
-                        Edit
+                      <Link to={`/backend/staff/${staff.id}`} className="h-8 px-2 rounded text-xs font-semibold text-primary hover:underline" title={t('staff.editStaff')}>
+                        {t('common.edit')}
                       </Link>
                     </div>
                   </td>
@@ -350,11 +356,11 @@ export default function StaffPage() {
                     <span className="material-symbols-outlined text-[48px] block mb-2 opacity-40">group</span>
                     {activeFiltersCount > 0 ? (
                       <div className="space-y-2">
-                        <p>No staff match the selected filters.</p>
-                        <button type="button" onClick={resetFilters} className="px-3 py-1 bg-surface-container hover:bg-surface-container-high rounded text-primary text-xs font-semibold cursor-pointer">Clear All Filters</button>
+                        <p>{t('staff.noMatch')}</p>
+                        <button type="button" onClick={resetFilters} className="px-3 py-1 bg-surface-container hover:bg-surface-container-high rounded text-primary text-xs font-semibold cursor-pointer">{t('common.clearAll')}</button>
                       </div>
                     ) : (
-                      <p>No staff members found.</p>
+                      <p>{t('staff.empty')}</p>
                     )}
                   </td>
                 </tr>
@@ -377,7 +383,7 @@ export default function StaffPage() {
                   <div className="flex flex-col min-w-0">
                     <span className="font-body-md font-semibold text-on-surface truncate">
                       {staff.name}
-                      {staff.isSelf && <span className="ml-1.5 font-label-sm text-[9px] bg-primary text-on-primary px-1 py-0.5 rounded font-mono align-middle">YOU</span>}
+                      {staff.isSelf && <span className="ml-1.5 font-label-sm text-[9px] bg-primary text-on-primary px-1 py-0.5 rounded font-mono align-middle">{t('common.you')}</span>}
                     </span>
                     <span className="font-label-sm text-[10px] text-outline font-mono">@{staff.username}</span>
                   </div>
@@ -390,11 +396,11 @@ export default function StaffPage() {
                 <span>{staff.email}</span>
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1">
-                    <span className={`w-1.5 h-1.5 rounded-full ${staff.status === 'Active' ? 'bg-[#10b981]' : 'bg-outline'}`} />
-                    <span>{staff.status}</span>
+                    <span className={`w-1.5 h-1.5 rounded-full ${staff.isActive ? 'bg-[#10b981]' : 'bg-outline'}`} />
+                    <span>{staff.isActive ? t('common.active') : t('common.inactive')}</span>
                   </div>
                   <Link to={`/backend/staff/${staff.id}`} className="text-primary flex items-center gap-0.5 hover:underline">
-                    Edit
+                    {t('common.edit')}
                   </Link>
                 </div>
               </div>
@@ -403,7 +409,7 @@ export default function StaffPage() {
           {filteredStaff.length === 0 && (
             <div className="py-12 text-center text-on-surface-variant font-body-md bg-surface-container-lowest rounded-xl border border-outline-variant/30">
               <span className="material-symbols-outlined text-[36px] block mb-2 opacity-40">group</span>
-              No staff members found.
+              {t('staff.empty')}
             </div>
           )}
         </div>
@@ -419,7 +425,7 @@ export default function StaffPage() {
                   <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
                     <span className="material-symbols-outlined text-[18px]">person_add</span>
                   </div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">Provision Staff Identity</h2>
+                  <h2 className="font-headline-sm text-headline-sm text-on-surface">{t('staff.provisionTitle')}</h2>
                 </div>
                 <button type="button" onClick={() => setIsProvisionDrawerOpen(false)} className="p-1 rounded text-on-surface-variant hover:text-on-surface">
                   <span className="material-symbols-outlined text-[20px]">close</span>
@@ -435,11 +441,11 @@ export default function StaffPage() {
                 )}
 
                 {[
-                  { label: 'Username',   key: 'username',   type: 'text',  placeholder: 'e.g. maya.chen',                     required: true },
-                  { label: 'First Name', key: 'first_name', type: 'text',  placeholder: 'e.g. Maya',                           required: false },
-                  { label: 'Last Name',  key: 'last_name',  type: 'text',  placeholder: 'e.g. Chen',                           required: false },
-                  { label: 'Email',      key: 'email',      type: 'email', placeholder: 'e.g. maya.chen@clothstock.internal',   required: false },
-                  { label: 'Password',   key: 'password',   type: 'password', placeholder: 'Min. 8 characters',               required: true },
+                  { label: t('common.username'),   key: 'username',   type: 'text',  placeholder: t('staff.usernamePlaceholder'),                     required: true },
+                  { label: t('common.firstName'), key: 'first_name', type: 'text',  placeholder: t('staff.firstPlaceholder'),                           required: false },
+                  { label: t('common.lastName'),  key: 'last_name',  type: 'text',  placeholder: t('staff.lastPlaceholder'),                           required: false },
+                  { label: t('common.email'),      key: 'email',      type: 'email', placeholder: t('staff.emailPlaceholder'),   required: false },
+                  { label: t('common.password'),   key: 'password',   type: 'password', placeholder: t('staff.passwordPlaceholder'),               required: true },
                 ].map(({ label, key, type, placeholder, required }) => (
                   <div key={key}>
                     <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
@@ -457,11 +463,11 @@ export default function StaffPage() {
                 ))}
 
                 <div>
-                  <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1.5">Role</label>
+                  <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1.5">{t('common.role')}</label>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { key: 'worker', title: 'Worker',       sub: 'Standard access', activeCls: 'border-secondary bg-secondary/5 ring-1 ring-secondary' },
-                      { key: 'owner',  title: 'Admin / Staff', sub: 'Elevated access', activeCls: 'border-primary bg-primary/5 ring-1 ring-primary' },
+                      { key: 'worker', title: t('staff.worker'),       sub: t('staff.standardAccess'), activeCls: 'border-secondary bg-secondary/5 ring-1 ring-secondary' },
+                      { key: 'owner',  title: t('staff.adminStaff'), sub: t('staff.elevatedAccess'), activeCls: 'border-primary bg-primary/5 ring-1 ring-primary' },
                     ].map(({ key, title, sub, activeCls }) => (
                       <button
                         key={key}
@@ -475,17 +481,17 @@ export default function StaffPage() {
                     ))}
                   </div>
                   <p className="font-label-sm text-[10px] text-on-surface-variant mt-1.5">
-                    Admin/Staff also receives Django staff access so they can manage inventory and credentials.
+                    {t('staff.adminHint')}
                   </p>
                 </div>
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1.5">
-                    Assigned stores
+                    {t('staff.assignedStores')}
                   </label>
                   <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-outline-variant/30 p-2">
                     {stores.length === 0 && (
-                      <p className="text-xs text-on-surface-variant">No stores available yet.</p>
+                      <p className="text-xs text-on-surface-variant">{t('staff.noStores')}</p>
                     )}
                     {stores.map((store) => {
                       const checked = newStaff.stores.includes(store.id);
@@ -515,7 +521,7 @@ export default function StaffPage() {
 
             <div className="p-space-lg border-t border-outline-variant/30 bg-surface-container-low flex items-center gap-2">
               <button type="button" onClick={() => setIsProvisionDrawerOpen(false)} className="flex-1 h-11 bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md font-semibold rounded-lg transition-colors">
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
@@ -523,7 +529,7 @@ export default function StaffPage() {
                 disabled={isProvisioning}
                 className="flex-1 h-11 bg-primary hover:bg-primary-container text-on-primary font-body-md font-semibold rounded-lg shadow-md transition-colors disabled:opacity-60"
               >
-                {isProvisioning ? 'Creating…' : 'Create Staff Identity'}
+                {isProvisioning ? t('common.creating') : t('staff.createIdentity')}
               </button>
             </div>
           </div>

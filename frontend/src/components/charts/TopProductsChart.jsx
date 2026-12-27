@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
   Chart as ChartJS,
@@ -22,6 +23,7 @@ ChartJS.register(
 );
 
 export default function TopProductsChart({ topProducts = [] }) {
+  const { t } = useTranslation();
   const labels = useMemo(() => {
     return topProducts.map((p) => (p.sku ? `${p.sku}` : p.product_name));
   }, [topProducts]);
@@ -35,7 +37,7 @@ export default function TopProductsChart({ topProducts = [] }) {
       labels,
       datasets: [
         {
-          label: 'Revenue ($)',
+          label: t('analytics.chart.revenue'),
           data: revenues,
           backgroundColor: 'rgba(79, 70, 229, 0.85)', // primary indigo
           hoverBackgroundColor: 'rgba(79, 70, 229, 1)',
@@ -45,7 +47,7 @@ export default function TopProductsChart({ topProducts = [] }) {
         },
       ],
     };
-  }, [labels, revenues]);
+  }, [labels, revenues, t]);
 
   const options = useMemo(() => {
     return {
@@ -73,7 +75,7 @@ export default function TopProductsChart({ topProducts = [] }) {
               const prod = topProducts[idx];
               const rev = context.parsed.x;
               const u = prod ? prod.units_sold : 0;
-              return `Revenue: ${formatMoney(rev)} | Sold: ${u} pcs`;
+              return t('analytics.chart.barTooltip', { amount: formatMoney(rev), count: u });
             },
           },
         },
@@ -101,7 +103,7 @@ export default function TopProductsChart({ topProducts = [] }) {
         },
       },
     };
-  }, [topProducts]);
+  }, [topProducts, t]);
 
   return (
     <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/30 p-space-md sm:p-space-lg flex flex-col justify-between">
@@ -111,15 +113,15 @@ export default function TopProductsChart({ topProducts = [] }) {
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-primary text-[20px]">bar_chart</span>
             <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">
-              Chart.js Horizontal Velocity
+              {t('analytics.chart.barKicker')}
             </span>
           </div>
           <h3 className="font-headline-sm text-headline-sm text-on-surface mt-0.5">
-            Top Performing Styles
+            {t('analytics.chart.topStyles')}
           </h3>
         </div>
         <span className="font-label-sm text-[10px] font-mono bg-surface-container px-2 py-0.5 rounded text-outline font-bold">
-          HORIZONTAL BAR
+          {t('analytics.chart.horizontalBar')}
         </span>
       </div>
 
@@ -130,16 +132,16 @@ export default function TopProductsChart({ topProducts = [] }) {
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-on-surface-variant font-body-sm">
             <span className="material-symbols-outlined text-[36px] opacity-40 mb-1">leaderboard</span>
-            <span>No sales records available for bar chart.</span>
+            <span>{t('analytics.chart.noSales')}</span>
           </div>
         )}
       </div>
 
       {/* Footer */}
       <div className="pt-space-sm border-t border-outline-variant/20 flex items-center justify-between text-on-surface-variant font-label-sm text-[11px]">
-        <span>Aggregated from immutable ledger sales</span>
+        <span>{t('analytics.chart.fromSales')}</span>
         <Link to="/backend/catalog" className="text-primary hover:underline font-semibold flex items-center gap-1">
-          <span>Catalog</span>
+          <span>{t('analytics.chart.catalog')}</span>
           <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
         </Link>
       </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
@@ -10,12 +11,13 @@ function money(value) {
 }
 
 const STATUS_BADGE = {
-  SETTLED: { label: 'SETTLED', cls: 'bg-[#ecfdf5] text-[#047857]' },
-  PARTIAL: { label: 'PARTIAL', cls: 'bg-amber-100 text-amber-800' },
-  UNPAID:  { label: 'UNPAID',  cls: 'bg-error-container text-on-error-container' },
+  SETTLED: { labelKey: 'customers.settledUpper', cls: 'bg-[#ecfdf5] text-[#047857]' },
+  PARTIAL: { labelKey: 'customers.partialUpper', cls: 'bg-amber-100 text-amber-800' },
+  UNPAID:  { labelKey: 'customers.unpaidUpper',  cls: 'bg-error-container text-on-error-container' },
 };
 
 export default function CustomersPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -80,7 +82,7 @@ export default function CustomersPage() {
     try {
       const amount = Number(repayAmount);
       if (Number.isNaN(amount) || amount <= 0) {
-        setRepayError('Enter a payment amount greater than zero.');
+        setRepayError(t('sales.amountRequired'));
         setRepayBusy(false);
         return;
       }
@@ -93,7 +95,7 @@ export default function CustomersPage() {
       setRepaySaleId(null);
       setRepayAmount('');
       setRepayNotes('');
-      setRepayNotice(`Recorded payment of ${money(amount)} on ${sale.receipt_number}.`);
+      setRepayNotice(t('customers.recordedPayment', { amount: money(amount), receipt: sale.receipt_number }));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['customer-detail', selectedCustomerId] }),
         queryClient.invalidateQueries({ queryKey: ['customers'] }),
@@ -101,7 +103,7 @@ export default function CustomersPage() {
         queryClient.invalidateQueries({ queryKey: ['analytics-summary'] }),
       ]);
     } catch (err) {
-      setRepayError(formatApiError(err, 'Could not record credit payment.'));
+      setRepayError(formatApiError(err, t('sales.repayFailed')));
     } finally {
       setRepayBusy(false);
     }
@@ -113,13 +115,13 @@ export default function CustomersPage() {
       <div className="bg-surface-container-lowest p-space-md sm:p-space-lg rounded-xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-space-md">
         <div>
           <p className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">
-            Credit Directory &amp; Receivables
+            {t('customers.kicker')}
           </p>
           <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">
-            Credit Customers
+            {t('customers.title')}
           </h1>
           <p className="font-body-md text-on-surface-variant mt-0.5">
-            Track customers who purchased on credit, inspect receipt histories, and collect balances.
+            {t('customers.subtitle')}
           </p>
         </div>
         <button
@@ -127,39 +129,39 @@ export default function CustomersPage() {
           onClick={() => refetch()}
           className="h-10 px-3 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface cursor-pointer self-start md:self-auto"
         >
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-sm">
         <div className="bg-surface-container-lowest p-space-md rounded-xl border border-outline-variant/30 shadow-sm">
-          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">Credit Customers</span>
+          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">{t('customers.kpiCustomers')}</span>
           <div className="font-headline-lg font-mono font-bold text-on-surface mt-1">
             {isLoading ? '…' : summary.totalCustomers}
           </div>
-          <p className="text-xs text-outline font-mono mt-1">{summary.openCount} with open balance</p>
+          <p className="text-xs text-outline font-mono mt-1">{t('customers.openBalance', { count: summary.openCount })}</p>
         </div>
         <div className="bg-surface-container-lowest p-space-md rounded-xl border border-outline-variant/30 shadow-sm">
-          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">Total Credit Issued</span>
+          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">{t('customers.kpiIssued')}</span>
           <div className="font-headline-lg font-mono font-bold text-on-surface mt-1">
             {isLoading ? '…' : money(summary.totalIssued)}
           </div>
-          <p className="text-xs text-outline font-mono mt-1">Cumulative credit granted</p>
+          <p className="text-xs text-outline font-mono mt-1">{t('customers.kpiIssuedHint')}</p>
         </div>
         <div className="bg-surface-container-lowest p-space-md rounded-xl border border-outline-variant/30 shadow-sm">
-          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">Total Repaid</span>
+          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">{t('customers.kpiRepaid')}</span>
           <div className="font-headline-lg font-mono font-bold text-[#047857] mt-1">
             {isLoading ? '…' : money(summary.totalRepaid)}
           </div>
-          <p className="text-xs text-outline font-mono mt-1">Collected settlements</p>
+          <p className="text-xs text-outline font-mono mt-1">{t('customers.kpiRepaidHint')}</p>
         </div>
         <div className="bg-surface-container-lowest p-space-md rounded-xl border border-outline-variant/30 shadow-sm">
-          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">Outstanding Balance</span>
+          <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">{t('customers.kpiOutstanding')}</span>
           <div className={`font-headline-lg font-mono font-bold mt-1 ${summary.totalBalance > 0 ? 'text-error' : 'text-[#047857]'}`}>
             {isLoading ? '…' : money(summary.totalBalance)}
           </div>
-          <p className="text-xs text-outline font-mono mt-1">Remaining receivable</p>
+          <p className="text-xs text-outline font-mono mt-1">{t('customers.kpiOutstandingHint')}</p>
         </div>
       </div>
 
@@ -168,7 +170,7 @@ export default function CustomersPage() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search customer phone or name..."
+          placeholder={t('customers.searchPlaceholder')}
           className="h-10 flex-1 min-w-[200px] px-3 rounded-lg bg-surface-container-low"
         />
         <select
@@ -176,21 +178,21 @@ export default function CustomersPage() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
-          <option value="all">All Statuses</option>
-          <option value="outstanding">Outstanding Balance (&gt; ERN 0)</option>
-          <option value="unpaid">Unpaid</option>
-          <option value="partial">Partial</option>
-          <option value="settled">Settled</option>
+          <option value="all">{t('common.allStatuses')}</option>
+          <option value="outstanding">{t('customers.outstandingFilter')}</option>
+          <option value="unpaid">{t('customers.unpaid')}</option>
+          <option value="partial">{t('customers.partial')}</option>
+          <option value="settled">{t('customers.settled')}</option>
         </select>
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value)}
           className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
-          <option value="-balance">Highest Balance</option>
-          <option value="balance">Lowest Balance</option>
-          <option value="-updated_at">Most Recently Updated</option>
-          <option value="name">Name (A–Z)</option>
+          <option value="-balance">{t('customers.highestBalance')}</option>
+          <option value="balance">{t('customers.lowestBalance')}</option>
+          <option value="-updated_at">{t('customers.recentlyUpdated')}</option>
+          <option value="name">{t('common.nameAsc')}</option>
         </select>
         {(search || statusFilter !== 'all' || sortBy !== '-balance') && (
           <button
@@ -202,27 +204,27 @@ export default function CustomersPage() {
             }}
             className="text-xs text-error font-semibold px-2 cursor-pointer"
           >
-            Reset
+            {t('common.reset')}
           </button>
         )}
       </div>
 
-      {isLoading && <p className="text-on-surface-variant">Loading credit customers…</p>}
-      {isError && <p className="text-error">Could not load customer credit accounts.</p>}
+      {isLoading && <p className="text-on-surface-variant">{t('customers.loading')}</p>}
+      {isError && <p className="text-error">{t('customers.loadFailed')}</p>}
 
       {/* Customers Table */}
       <div className="bg-surface-container-lowest rounded-xl overflow-x-auto border border-outline-variant/30">
         <table className="w-full text-left text-sm">
           <thead className="bg-surface-container-low text-on-surface-variant">
             <tr>
-              <th className="p-3">Customer</th>
-              <th className="p-3">Credit Sales</th>
-              <th className="p-3 text-right">Credit Issued</th>
-              <th className="p-3 text-right">Repaid</th>
-              <th className="p-3 text-right">Outstanding</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Last Credit Sale</th>
-              <th className="p-3 text-right">Details</th>
+              <th className="p-3">{t('common.customer')}</th>
+              <th className="p-3">{t('customers.creditSales')}</th>
+              <th className="p-3 text-right">{t('customers.creditIssued')}</th>
+              <th className="p-3 text-right">{t('customers.repaid')}</th>
+              <th className="p-3 text-right">{t('customers.outstanding')}</th>
+              <th className="p-3">{t('common.status')}</th>
+              <th className="p-3">{t('customers.lastCreditSale')}</th>
+              <th className="p-3 text-right">{t('common.details')}</th>
             </tr>
           </thead>
           <tbody>
@@ -241,11 +243,11 @@ export default function CustomersPage() {
                   className="border-t border-outline-variant/20 hover:bg-surface-container-low/60 cursor-pointer"
                 >
                   <td className="p-3">
-                    <div className="font-semibold text-on-surface">{customer.name || 'Unnamed Customer'}</div>
+                    <div className="font-semibold text-on-surface">{customer.name || t('common.unnamed')}</div>
                     <div className="font-mono text-xs text-outline">{customer.phone}</div>
                   </td>
                   <td className="p-3 font-mono text-xs">
-                    {customer.open_credit_sales_count || 0} open / {customer.credit_sales_count || 0} total
+                    {t('customers.openTotal', { open: customer.open_credit_sales_count || 0, total: customer.credit_sales_count || 0 })}
                   </td>
                   <td className="p-3 text-right font-mono">{money(customer.total_credit_issued)}</td>
                   <td className="p-3 text-right font-mono text-[#047857]">{money(customer.total_repaid)}</td>
@@ -254,14 +256,14 @@ export default function CustomersPage() {
                   </td>
                   <td className="p-3">
                     <span className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold ${badge.cls}`}>
-                      {badge.label}
+                      {t(badge.labelKey)}
                     </span>
                   </td>
                   <td className="p-3 text-xs text-on-surface-variant font-mono">
                     {customer.last_credit_at ? new Date(customer.last_credit_at).toLocaleDateString() : '—'}
                   </td>
                   <td className="p-3 text-right">
-                    <span className="text-primary text-xs font-semibold hover:underline">View →</span>
+                    <span className="text-primary text-xs font-semibold hover:underline">{t('common.view')}</span>
                   </td>
                 </tr>
               );
@@ -269,7 +271,7 @@ export default function CustomersPage() {
             {!isLoading && customers.length === 0 && (
               <tr>
                 <td colSpan="8" className="p-8 text-center text-on-surface-variant">
-                  No credit customer accounts match the selected filters.
+                  {t('customers.empty')}
                 </td>
               </tr>
             )}
@@ -290,10 +292,10 @@ export default function CustomersPage() {
             <div className="flex items-start justify-between border-b border-outline-variant/20 pb-3">
               <div>
                 <span className="font-label-sm text-secondary uppercase tracking-wider font-semibold">
-                  Customer Credit Profile
+                  {t('customers.profile')}
                 </span>
                 <h2 className="font-headline-md text-on-surface mt-0.5">
-                  {detailData?.name || 'Loading…'}
+                  {detailData?.name || t('common.loading')}
                 </h2>
                 <p className="font-mono text-sm text-outline">{detailData?.phone}</p>
               </div>
@@ -306,7 +308,7 @@ export default function CustomersPage() {
               </button>
             </div>
 
-            {loadingDetail && <p className="text-on-surface-variant">Loading customer history…</p>}
+            {loadingDetail && <p className="text-on-surface-variant">{t('customers.loadingHistory')}</p>}
             {repayError && <p className="rounded-lg bg-error-container p-3 text-sm text-on-error-container">{repayError}</p>}
             {repayNotice && <p className="rounded-lg bg-[#ecfdf5] p-3 text-sm text-[#047857]">{repayNotice}</p>}
 
@@ -314,15 +316,15 @@ export default function CustomersPage() {
               <>
                 <div className="grid grid-cols-3 gap-2 bg-surface-container-low/50 p-3 rounded-xl text-sm">
                   <div>
-                    <span className="text-[11px] uppercase text-outline block">Credit Issued</span>
+                    <span className="text-[11px] uppercase text-outline block">{t('customers.creditIssued')}</span>
                     <span className="font-mono font-bold">{money(detailData.total_credit_issued)}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] uppercase text-outline block">Repaid</span>
+                    <span className="text-[11px] uppercase text-outline block">{t('customers.repaid')}</span>
                     <span className="font-mono font-bold text-[#047857]">{money(detailData.total_repaid)}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] uppercase text-outline block">Remaining Balance</span>
+                    <span className="text-[11px] uppercase text-outline block">{t('customers.remainingBalance')}</span>
                     <span className={`font-mono font-bold ${Number(detailData.balance) > 0 ? 'text-error' : 'text-[#047857]'}`}>
                       {money(detailData.balance)}
                     </span>
@@ -332,7 +334,7 @@ export default function CustomersPage() {
                 {/* Credit Sales */}
                 <div className="space-y-2">
                   <h3 className="font-headline-sm text-on-surface">
-                    Credit Sales ({detailData.sales?.length || 0})
+                    {t('customers.creditSalesCount', { count: detailData.sales?.length || 0 })}
                   </h3>
                   <div className="divide-y divide-outline-variant/20 border border-outline-variant/30 rounded-xl overflow-hidden">
                     {(detailData.sales || []).map((sale) => {
@@ -346,14 +348,14 @@ export default function CustomersPage() {
                                 {sale.receipt_number || sale.id}
                               </Link>
                               <div className="text-xs text-outline">
-                                {sale.sold_at ? new Date(sale.sold_at).toLocaleString() : '—'} · {sale.store_name || 'Storage'} · Cashier: {sale.cashier_name || sale.cashier_username || '—'}
+                                {sale.sold_at ? new Date(sale.sold_at).toLocaleString() : '—'} · {sale.store_name || t('common.storage')} · {t('customers.cashier', { name: sale.cashier_name || sale.cashier_username || '—' })}
                               </div>
                             </div>
                             <div className="text-right font-mono text-xs space-y-0.5">
-                              <div>Total {money(sale.total_amount)} · Paid {money(sale.amount_paid)}</div>
+                              <div>{t('customers.totalPaid', { total: money(sale.total_amount), paid: money(sale.amount_paid) })}</div>
                               {remaining > 0 ? (
                                 <div className="flex items-center justify-end gap-2">
-                                  <span className="text-error font-bold">Due {money(remaining)}</span>
+                                  <span className="text-error font-bold">{t('customers.due', { amount: money(remaining) })}</span>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -364,11 +366,11 @@ export default function CustomersPage() {
                                     }}
                                     className="px-2 py-0.5 rounded bg-primary text-on-primary text-[11px] font-semibold cursor-pointer"
                                   >
-                                    {isRepayingThis ? 'Cancel' : 'Collect'}
+                                    {isRepayingThis ? t('common.cancel') : t('common.collect')}
                                   </button>
                                 </div>
                               ) : (
-                                <span className="text-[#047857] font-bold">SETTLED</span>
+                                <span className="text-[#047857] font-bold">{t('customers.settledUpper')}</span>
                               )}
                             </div>
                           </div>
@@ -391,14 +393,14 @@ export default function CustomersPage() {
                                   onClick={() => setRepayAmount(remaining.toFixed(2))}
                                   className="h-9 px-2.5 rounded bg-secondary-fixed text-on-secondary-fixed font-mono text-xs font-bold cursor-pointer shrink-0"
                                 >
-                                  Max
+                                  {t('common.max')}
                                 </button>
                               </div>
                               <input
                                 type="text"
                                 value={repayNotes}
                                 onChange={(e) => setRepayNotes(e.target.value)}
-                                placeholder="Note (optional)"
+                                placeholder={t('common.optionalNote')}
                                 className="h-9 px-2 rounded bg-surface-container-lowest text-sm sm:col-span-2"
                               />
                               <button
@@ -406,7 +408,7 @@ export default function CustomersPage() {
                                 disabled={repayBusy}
                                 className="h-9 rounded bg-primary text-on-primary font-semibold text-sm disabled:opacity-50 cursor-pointer"
                               >
-                                {repayBusy ? 'Saving…' : 'Record'}
+                                {repayBusy ? t('common.saving') : t('common.record')}
                               </button>
                             </form>
                           )}
@@ -414,7 +416,7 @@ export default function CustomersPage() {
                       );
                     })}
                     {(detailData.sales || []).length === 0 && (
-                      <p className="p-4 text-sm text-on-surface-variant text-center">No credit receipts found.</p>
+                      <p className="p-4 text-sm text-on-surface-variant text-center">{t('customers.noReceipts')}</p>
                     )}
                   </div>
                 </div>
@@ -422,7 +424,7 @@ export default function CustomersPage() {
                 {/* Repayment History */}
                 <div className="space-y-2">
                   <h3 className="font-headline-sm text-on-surface">
-                    Repayment History ({detailData.credit_payments?.length || 0})
+                    {t('customers.repaymentHistory', { count: detailData.credit_payments?.length || 0 })}
                   </h3>
                   <div className="divide-y divide-outline-variant/20 border border-outline-variant/30 rounded-xl overflow-hidden text-sm">
                     {(detailData.credit_payments || []).map((payment) => (
@@ -432,7 +434,7 @@ export default function CustomersPage() {
                             {payment.received_at ? new Date(payment.received_at).toLocaleString() : '—'}
                           </div>
                           <div className="text-xs text-outline">
-                            By {payment.received_by_name || payment.cashier_name || '—'}
+                            {t('customers.byWorker', { name: payment.received_by_name || payment.cashier_name || '—' })}
                             {payment.notes ? ` · ${payment.notes}` : ''}
                           </div>
                         </div>
@@ -440,7 +442,7 @@ export default function CustomersPage() {
                       </div>
                     ))}
                     {(detailData.credit_payments || []).length === 0 && (
-                      <p className="p-4 text-sm text-on-surface-variant text-center">No repayments recorded yet.</p>
+                      <p className="p-4 text-sm text-on-surface-variant text-center">{t('customers.noRepayments')}</p>
                     )}
                   </div>
                 </div>

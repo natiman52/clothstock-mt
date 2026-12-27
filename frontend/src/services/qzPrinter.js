@@ -1,4 +1,5 @@
 import apiClient from '../api/client';
+import i18n from '../i18n';
 
 export const NETWORK_QZ_TARGET = '127.0.0.1:9100';
 const PRINTER_KEY = 'clothstock_qz_printer';
@@ -59,7 +60,7 @@ async function configureSecurity(qz) {
     const data = await apiClient.get('/api/barcodes/qz/certificate/');
     const certificate = String(data?.certificate || '').trim();
     if (!certificate.includes('BEGIN CERTIFICATE')) {
-      throw new Error('ClothStock did not return a QZ Tray certificate.');
+      throw new Error(i18n.t('settings.qzNoCert'));
     }
     return certificate;
   }, { rejectOnFailure: true });
@@ -70,7 +71,7 @@ async function configureSecurity(qz) {
     const data = await apiClient.post('/api/barcodes/qz/sign/', { request: toSign });
     const signature = String(data?.signature || '').trim();
     if (!signature) {
-      throw new Error('ClothStock did not return a QZ Tray signature.');
+      throw new Error(i18n.t('settings.qzNoSignature'));
     }
     return signature;
   });
@@ -113,10 +114,10 @@ export async function qzPrinterStatus() {
       target: chosen,
       printers,
       message: chosen
-        ? `QZ Tray is connected. Labels will print to ${chosen}.`
+        ? i18n.t('settings.qzConnectedTo', { target: chosen })
         : printers.length
-          ? 'QZ Tray found printers. Choose one from the list.'
-          : 'QZ Tray is connected but no printer was found.',
+          ? i18n.t('settings.qzChoosePrinter')
+          : i18n.t('settings.qzNoPrinter'),
     };
   } catch (err) {
     return {
@@ -124,7 +125,7 @@ export async function qzPrinterStatus() {
       method: 'qz',
       target: getQzPrinterName(),
       printers: [],
-      message: err?.message || 'QZ Tray is not running. Install QZ Tray, trust the ClothStock certificate, then try again.',
+      message: err?.message || i18n.t('settings.qzNotRunning'),
     };
   }
 }
@@ -136,13 +137,13 @@ export async function connectQzTray() {
 export async function sendQzZpl(zpl) {
   const selected = getQzPrinterName();
   if (!selected) {
-    throw new Error('Choose a printer in Settings before printing.');
+    throw new Error(i18n.t('settings.qzChooseInSettings'));
   }
   const qz = await loadQz();
   await ensureConnected(qz);
   const { config, target } = createConfig(qz, selected);
   if (!target.host && !target.name) {
-    throw new Error('Choose a printer in Settings before printing.');
+    throw new Error(i18n.t('settings.qzChooseInSettings'));
   }
   await qz.print(config, [{ type: 'raw', format: 'command', data: zpl }]);
   const label = describeTarget(target);
@@ -150,6 +151,6 @@ export async function sendQzZpl(zpl) {
     available: true,
     method: 'qz',
     target: label,
-    message: `Sent raw ZPL through QZ Tray to ${label}.`,
+    message: i18n.t('settings.qzSent', { target: label }),
   };
 }

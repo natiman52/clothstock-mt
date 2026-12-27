@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from '../context';
@@ -9,7 +10,28 @@ function money(value) {
   return formatMoney(value);
 }
 
+function paymentLabel(t, method) {
+  const keys = {
+    CASH: 'sales.paymentCash',
+    CARD: 'sales.paymentCard',
+    MOBILE: 'sales.paymentMobile',
+    CREDIT: 'sales.paymentCredit',
+    MIXED: 'sales.paymentMixed',
+  };
+  return keys[method] ? t(keys[method]) : method;
+}
+
+function statusLabel(t, status) {
+  const keys = {
+    COMPLETED: 'sales.statusCompleted',
+    VOIDED: 'sales.statusVoided',
+    RETURNED: 'sales.statusReturned',
+  };
+  return keys[status] ? t(keys[status]) : status;
+}
+
 export default function SalesPage() {
+  const { t } = useTranslation();
   const { activeStore } = useStore();
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -53,10 +75,10 @@ export default function SalesPage() {
     <main className="flex-1 p-3 sm:p-space-lg max-w-7xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
       <div className="bg-surface-container-lowest p-space-md sm:p-space-lg rounded-xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-space-md">
         <div>
-          <p className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">Commerce</p>
-          <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">Sales</h1>
+          <p className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">{t('sales.kicker')}</p>
+          <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">{t('sales.title')}</h1>
           <p className="font-body-md text-on-surface-variant mt-0.5">
-            Receipts, line items, taxes, applied discounts, tender, and customer credit balances.
+            {t('sales.subtitle')}
           </p>
         </div>
         <button
@@ -64,7 +86,7 @@ export default function SalesPage() {
           onClick={() => refetch()}
           className="h-10 px-3 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface cursor-pointer"
         >
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 
@@ -72,7 +94,7 @@ export default function SalesPage() {
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search receipt, cashier, customer name or phone..."
+          placeholder={t('sales.searchPlaceholder')}
           className="h-10 flex-1 min-w-[200px] px-3 rounded-lg bg-surface-container-low"
         />
         <select
@@ -80,31 +102,31 @@ export default function SalesPage() {
           onChange={(event) => setStatusFilter(event.target.value)}
           className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
-          <option value="all">All statuses</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="VOIDED">Voided</option>
-          <option value="RETURNED">Returned</option>
+          <option value="all">{t('common.allStatuses')}</option>
+          <option value="COMPLETED">{t('sales.completed')}</option>
+          <option value="VOIDED">{t('sales.voided')}</option>
+          <option value="RETURNED">{t('sales.returned')}</option>
         </select>
         <select
           value={paymentFilter}
           onChange={(event) => setPaymentFilter(event.target.value)}
           className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
-          <option value="all">All payments</option>
-          <option value="CASH">Cash</option>
-          <option value="CARD">Card</option>
-          <option value="MOBILE">Mobile Money</option>
-          <option value="CREDIT">Credit</option>
-          <option value="MIXED">Mixed</option>
+          <option value="all">{t('sales.allPayments')}</option>
+          <option value="CASH">{t('sales.cash')}</option>
+          <option value="CARD">{t('sales.card')}</option>
+          <option value="MOBILE">{t('sales.mobile')}</option>
+          <option value="CREDIT">{t('sales.credit')}</option>
+          <option value="MIXED">{t('sales.mixed')}</option>
         </select>
         <select
           value={creditFilter}
           onChange={(event) => setCreditFilter(event.target.value)}
           className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
-          <option value="all">All credit states</option>
-          <option value="outstanding">Outstanding credit</option>
-          <option value="issued">Any credit issued</option>
+          <option value="all">{t('sales.allCredit')}</option>
+          <option value="outstanding">{t('sales.outstandingCredit')}</option>
+          <option value="issued">{t('sales.anyCredit')}</option>
         </select>
         <label className="inline-flex items-center gap-1.5 text-sm px-2 cursor-pointer">
           <input
@@ -112,30 +134,30 @@ export default function SalesPage() {
             checked={discountedOnly}
             onChange={(e) => setDiscountedOnly(e.target.checked)}
           />
-          <span>Discounted only</span>
+          <span>{t('sales.discountedOnly')}</span>
         </label>
         {(search || statusFilter !== 'all' || paymentFilter !== 'all' || creditFilter !== 'all' || discountedOnly) && (
           <button type="button" onClick={resetFilters} className="text-xs text-error font-semibold px-2 cursor-pointer">
-            Reset
+            {t('common.reset')}
           </button>
         )}
       </div>
 
-      {isLoading && <p className="text-on-surface-variant">Loading sales…</p>}
-      {isError && <p className="text-error">Could not load sales.</p>}
+      {isLoading && <p className="text-on-surface-variant">{t('sales.loading')}</p>}
+      {isError && <p className="text-error">{t('sales.loadFailed')}</p>}
 
       <div className="bg-surface-container-lowest rounded-xl overflow-x-auto border border-outline-variant/30">
         <table className="w-full text-left text-sm">
           <thead className="bg-surface-container-low text-on-surface-variant">
             <tr>
-              <th className="p-3">Receipt</th>
-              <th className="p-3">Sold</th>
-              <th className="p-3">Customer</th>
-              <th className="p-3">Location</th>
-              <th className="p-3">Discount</th>
-              <th className="p-3 text-right">Tax</th>
-              <th className="p-3 text-right">Total</th>
-              <th className="p-3 text-right">On Credit</th>
+              <th className="p-3">{t('common.receipt')}</th>
+              <th className="p-3">{t('sales.sold')}</th>
+              <th className="p-3">{t('common.customer')}</th>
+              <th className="p-3">{t('common.location')}</th>
+              <th className="p-3">{t('common.discount')}</th>
+              <th className="p-3 text-right">{t('common.tax')}</th>
+              <th className="p-3 text-right">{t('common.total')}</th>
+              <th className="p-3 text-right">{t('sales.onCredit')}</th>
             </tr>
           </thead>
           <tbody>
@@ -146,21 +168,25 @@ export default function SalesPage() {
                     {sale.receipt_number || sale.id}
                   </Link>
                   <div className="text-[11px] text-on-surface-variant">
-                    {sale.item_count || sale.items?.length || 0} items · {sale.payment_method} · {sale.status}
+                    {t('sales.itemMeta', {
+                      count: sale.item_count || sale.items?.length || 0,
+                      payment: paymentLabel(t, sale.payment_method),
+                      status: statusLabel(t, sale.status),
+                    })}
                   </div>
                 </td>
                 <td className="p-3 text-xs">{sale.sold_at ? new Date(sale.sold_at).toLocaleString() : '—'}</td>
                 <td className="p-3 text-xs">
-                  <div>{sale.customer_name || 'Walk-in'}</div>
+                  <div>{sale.customer_name || t('common.walkIn')}</div>
                   {sale.customer_phone && (
                     <div className="font-mono text-[11px] text-outline">{sale.customer_phone}</div>
                   )}
                 </td>
-                <td className="p-3 text-xs">{sale.store_name || sale.store_code || 'Central storage'}</td>
+                <td className="p-3 text-xs">{sale.store_name || sale.store_code || t('nav.centralStorage')}</td>
                 <td className="p-3 text-xs">
                   {Number(sale.discount_amount) > 0 || sale.is_discounted ? (
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-mono text-[11px]" title={sale.discount_name}>
-                      {sale.discount_name || 'Discount'} · -{money(sale.discount_amount)}
+                      {sale.discount_name || t('common.discount')} · -{money(sale.discount_amount)}
                     </span>
                   ) : '—'}
                 </td>
@@ -176,14 +202,14 @@ export default function SalesPage() {
                       {money(sale.amount_on_credit)}
                     </span>
                   ) : Number(sale.credit_original_amount) > 0 ? (
-                    <span className="text-[11px] text-[#047857] font-semibold">Paid</span>
+                    <span className="text-[11px] text-[#047857] font-semibold">{t('common.paid')}</span>
                   ) : '—'}
                 </td>
               </tr>
             ))}
             {!isLoading && filtered.length === 0 && (
               <tr>
-                <td colSpan="8" className="p-6 text-center text-on-surface-variant">No sales found matching filters.</td>
+                <td colSpan="8" className="p-6 text-center text-on-surface-variant">{t('sales.empty')}</td>
               </tr>
             )}
           </tbody>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router';
 import { isTauri } from './api/pos';
+import LanguageSwitcher from './components/LanguageSwitcher';
 import SyncStatusBadge from './components/SyncStatusBadge';
 import useHidBarcodeScan from './hooks/useHidBarcodeScan';
 import usePosState from './hooks/usePosState';
@@ -21,6 +23,7 @@ function ErrorBanner({ message, onDismiss }) {
 }
 
 export default function App() {
+  const { t } = useTranslation();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const posState = usePosState({ setError, setNotice });
@@ -57,7 +60,7 @@ export default function App() {
             <span className="material-symbols-outlined text-[22px]">hub</span>
           </div>
           <span className="font-label-sm text-on-surface-variant tracking-wider uppercase font-semibold">
-            Starting POS node...
+            {t('app.starting')}
           </span>
         </div>
       </div>
@@ -78,7 +81,7 @@ export default function App() {
                   ClothPos
                 </span>
                 <span className="font-label-sm text-[9px] text-outline uppercase tracking-wider font-semibold">
-                  Checkout Terminal
+                  {t('app.checkoutTerminal')}
                 </span>
               </div>
             </div>
@@ -88,13 +91,13 @@ export default function App() {
           </div>
           <nav className="px-space-md py-space-sm flex flex-col gap-1">
             {[
-              { id: 'checkout', label: 'Checkout', icon: 'shopping_cart' },
-              { id: 'products', label: 'Products', icon: 'inventory_2' },
-              { id: 'variants', label: 'Variants', icon: 'style' },
-              { id: 'categories', label: 'Categories', icon: 'category' },
-              { id: 'sales', label: 'Sales History', icon: 'receipt_long' },
-              { id: 'barcodes', label: 'Barcode labels', icon: 'barcode_scanner' },
-              { id: 'settings', label: 'Sync & Settings', icon: 'sync' },
+              { id: 'checkout', label: t('nav.checkout'), icon: 'shopping_cart' },
+              { id: 'products', label: t('nav.products'), icon: 'inventory_2' },
+              { id: 'variants', label: t('nav.variants'), icon: 'style' },
+              { id: 'categories', label: t('nav.categories'), icon: 'category' },
+              { id: 'sales', label: t('nav.sales'), icon: 'receipt_long' },
+              { id: 'barcodes', label: t('nav.barcodes'), icon: 'barcode_scanner' },
+              { id: 'settings', label: t('nav.settings'), icon: 'sync' },
             ].map((item) => (
               <NavLink
                 key={item.id}
@@ -117,7 +120,7 @@ export default function App() {
           <div className="flex items-center justify-between px-space-xs">
             <span>POS-NODE: {settings?.storeCode || 'UNASSIGNED'}</span>
             <span className={settings?.hasToken ? 'text-[#047857] font-semibold' : 'text-error'}>
-              {settings?.hasToken ? 'CLOUD: READY' : 'CLOUD: OFFLINE'}
+              {settings?.hasToken ? t('app.cloudReady') : t('app.cloudOffline')}
             </span>
           </div>
         </div>
@@ -128,18 +131,19 @@ export default function App() {
           <div className="flex items-center gap-2 min-w-0">
             <span className="material-symbols-outlined text-on-surface-variant text-[18px]">storefront</span>
             <span className="font-headline-sm text-[15px] truncate">
-              {settings?.storeName || 'Local Terminal'}
+              {settings?.storeName || t('app.localTerminal')}
             </span>
             <span className="font-label-sm text-[10px] bg-secondary-fixed text-on-secondary-fixed px-1.5 py-0.5 rounded font-mono font-bold">
-              {settings?.storeCode || 'NO STORE'}
+              {settings?.storeCode || t('app.noStore')}
             </span>
             {!isTauri() && (
               <span className="font-label-sm text-[10px] bg-surface-container text-on-surface-variant px-1.5 py-0.5 rounded font-mono">
-                BROWSER PREVIEW
+                {t('app.browserPreview')}
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
+            <LanguageSwitcher />
             <button
               type="button"
               onClick={() => setDirectSaleMode(!directSaleMode)}
@@ -148,9 +152,9 @@ export default function App() {
                   ? 'bg-[#047857] text-white border-[#047857]'
                   : 'bg-surface-container text-on-surface border-outline-variant/50'
               }`}
-              title={directSaleMode ? 'Scan records a sale immediately' : 'Scan adds the SKU to the cart'}
+              title={directSaleMode ? t('app.directSaleOn') : t('app.directSaleOff')}
             >
-              Direct Sale: {directSaleMode ? 'ON' : 'OFF'}
+              {t('app.directSale', { state: directSaleMode ? t('app.on') : t('app.off') })}
             </button>
             <SyncStatusBadge status={syncStatus} busy={busy} onSync={onSync} />
           </div>

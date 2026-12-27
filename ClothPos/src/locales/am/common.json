@@ -1,0 +1,51 @@
+{
+  "language": {
+    "label": "ቋንቋ"
+  },
+  "app": {
+    "starting": "የPOS ኖድ በመጀመር ላይ...",
+    "checking": "የተርሚናል ዝግጅት በመፈተሽ ላይ...",
+    "retry": "እንደገና ሞክር",
+    "setupFailed": "የተርሚናል ዝግጅትን ማረጋገጥ አልተሳካም።",
+    "checkoutTerminal": "የክፍያ ተርሚናል",
+    "localTerminal": "አካባቢያዊ ተርሚናል",
+    "noStore": "ሱቅ የለም",
+    "browserPreview": "የአሳሽ ቅድመ እይታ",
+    "directSale": "ቀጥታ ሽያጭ፡ {{state}}",
+    "on": "በርቷል",
+    "off": "ጠፍቷል",
+    "directSaleOn": "ስካን ወዲያውኑ ሽያጭ ይመዘግባል",
+    "directSaleOff": "ስካን እቃውን ወደ ጋሪው ይጨምራል",
+    "cloudReady": "ደመና፡ ዝግጁ",
+    "cloudOffline": "ደመና፡ ከመስመር ውጭ",
+    "mutations": "{{count}} ለውጦች",
+    "syncTitle": "ከClothStock ጋር አመሳስል"
+  },
+  "nav": {
+    "checkout": "ክፍያ",
+    "products": "ምርቶች",
+    "variants": "ልዩነቶች",
+    "categories": "ምድቦች",
+    "sales": "የሽያጭ ታሪክ",
+    "barcodes": "የባርኮድ መለያዎች",
+    "settings": "ማመሳሰል እና ቅንብሮች"
+  },
+  "onboarding": {
+    "firstLaunch": "የመጀመሪያ ጅምር",
+    "enrollment": "የተርሚናል ምዝገባ",
+    "intro": "ይህን ተርሚናል ከችርቻሮ ሱቅ ጋር ያገናኙ፣ ወይም የሱቅ ኮድ ባዶ ይተዉ ለዋና መጋዘን። ከምዝገባ በኋላ እስክወጡ ድረስ ክፍያ ይከፈታል።",
+    "storeCode": "የሱቅ ኮድ (አማራጭ)",
+    "storePlaceholder": "ለዋና መጋዘን ባዶ ይተዉ",
+    "storeHelp": "ባዶ ከተዉ ከማዕከላዊ መጋዘን ክምችት ጋር ይመዘገባል። የችርቻሮ ሱቅ ኮድ ካስገቡ ተርሚናሉ ከቅርንጫፉ ጋር ይያያዛል።",
+    "username": "የተጠቃሚ ስም",
+    "password": "የይለፍ ቃል",
+    "confirmPassword": "የይለፍ ቃል አረጋግጥ",
+    "enrolling": "ተርሚናል በመመዝገብ ላይ…",
+    "enroll": "ይህን ተርሚናል መዝግብ",
+    "footnote": "በተዋቀረው የAPI አድራሻ ClothStock ያስፈልጋል። የይለፍ ቃሉ በአካባቢው በArgon2 ይመሰጠራል፤ ግልጽ ጽሑፍ አይቀመጥም።",
+    "usernameRequired": "የተጠቃሚ ስም ያስፈልጋል።",
+    "passwordLength": "የይለፍ ቃል ቢያንስ {{count}} ቁምፊ መሆን አለበት።",
+    "passwordMismatch": "የይለፍ ቃል ማረጋገጫ አይዛመድም።",
+    "failed": "ምዝገባ አልተሳካም። ወደ ClothStock ያለውን ግንኙነት ያረጋግጡ።"
+  }
+}

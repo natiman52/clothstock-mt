@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { buildZpl, normalizeLabel } from '../utils/labelPrint';
 import { connectQzTray, getQzPrinterName, listQzPrinters, qzPrinterStatus, sendQzZpl, setQzPrinterName } from './qzPrinter';
 
@@ -24,7 +25,7 @@ export const PrintLabelService = {
   async send(zpl) {
     const payload = String(zpl || '');
     if (!payload.trim()) {
-      throw new PrintLabelError('ZPL payload is empty.', { code: 'ZPL_EMPTY' });
+      throw new PrintLabelError(i18n.t('barcodes.zplEmpty'), { code: 'ZPL_EMPTY' });
     }
     return sendQzZpl(payload);
   },
@@ -37,7 +38,7 @@ export const PrintLabelService = {
   async print(rows) {
     const { labels, zpl } = this.build(rows);
     if (!labels.length) {
-      throw new PrintLabelError('Select labels to print.', { code: 'ZPL_EMPTY', zpl });
+      throw new PrintLabelError(i18n.t('barcodes.selectLabels'), { code: 'ZPL_EMPTY', zpl });
     }
     try {
       const printer = await this.send(zpl);
@@ -45,7 +46,7 @@ export const PrintLabelService = {
     } catch (err) {
       throw err instanceof PrintLabelError
         ? err
-        : new PrintLabelError(err?.message || 'Could not print labels through QZ Tray.', { zpl });
+        : new PrintLabelError(err?.message || i18n.t('barcodes.printFailed'), { zpl });
     }
   },
 };

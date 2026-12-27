@@ -1,7 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { truncateLabel } from '../../utils/truncateLabel';
 
 export default function VariantIdentity({ name, sku, detail, compact = false }) {
-  const fullName = String(name || '').trim() || 'Product';
+  const { t } = useTranslation();
+  const fullName = String(name || '').trim() || t('common.product');
   const shortName = truncateLabel(fullName);
   return (
     <div className="min-w-0">

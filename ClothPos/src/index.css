@@ -69,12 +69,12 @@
 
 @layer base {
   body {
-    font-family: 'Hanken Grotesk', sans-serif;
+    font-family: 'Hanken Grotesk', 'Noto Sans Ethiopic', sans-serif;
   }
 }
 
 .font-headline-lg {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Hanken Grotesk', 'Noto Sans Ethiopic', sans-serif;
   font-size: 28px;
   line-height: 34px;
   letter-spacing: -0.02em;
@@ -82,7 +82,7 @@
 }
 
 .font-headline-md {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Hanken Grotesk', 'Noto Sans Ethiopic', sans-serif;
   font-size: 20px;
   line-height: 26px;
   letter-spacing: -0.015em;
@@ -90,7 +90,7 @@
 }
 
 .font-headline-sm {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Hanken Grotesk', 'Noto Sans Ethiopic', sans-serif;
   font-size: 16px;
   line-height: 22px;
   letter-spacing: -0.01em;
@@ -98,21 +98,21 @@
 }
 
 .font-body-lg {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Hanken Grotesk', 'Noto Sans Ethiopic', sans-serif;
   font-size: 15px;
   line-height: 22px;
   font-weight: 400;
 }
 
 .font-body-md {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Hanken Grotesk', 'Noto Sans Ethiopic', sans-serif;
   font-size: 13px;
   line-height: 18px;
   font-weight: 400;
 }
 
 .font-body-sm {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Hanken Grotesk', 'Noto Sans Ethiopic', sans-serif;
   font-size: 12px;
   line-height: 16px;
   font-weight: 400;

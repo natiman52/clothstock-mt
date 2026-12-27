@@ -35,21 +35,32 @@ function flattenPayload(data) {
     .join(' ');
 }
 
-function fallbackForStatus(status) {
-  if (status === 401) return 'Please sign in again.';
-  if (status === 403) return 'You do not have permission to do that.';
-  if (status === 404) return 'That record could not be found.';
-  if (status === 409) return 'This change conflicts with existing data.';
-  if (status === 429) return 'Too many attempts. Wait a moment and try again.';
-  if (status >= 500) return 'ClothStock is temporarily unavailable. Try again shortly.';
-  return 'The request could not be completed.';
+import i18n from '../i18n';
+
+const KNOWN_MESSAGES = {
+  'Unable to log in with provided credentials.': 'errors.invalidCredentials',
+};
+
+function translateKnownMessage(text) {
+  const key = KNOWN_MESSAGES[String(text || '').trim()];
+  return key ? i18n.t(key) : text;
 }
 
-export function formatApiError(error, fallback = 'The request could not be completed.') {
+function fallbackForStatus(status) {
+  if (status === 401) return i18n.t('errors.signInAgain');
+  if (status === 403) return i18n.t('errors.forbidden');
+  if (status === 404) return i18n.t('errors.notFound');
+  if (status === 409) return i18n.t('errors.conflict');
+  if (status === 429) return i18n.t('errors.tooMany');
+  if (status >= 500) return i18n.t('errors.unavailable');
+  return i18n.t('errors.requestFailed');
+}
+
+export function formatApiError(error, fallback = i18n.t('errors.requestFailed')) {
   if (!error) return fallback;
   const fromPayload = flattenPayload(error.data ?? error.response?.data);
-  if (fromPayload && !looksTechnical(fromPayload)) return fromPayload;
+  if (fromPayload && !looksTechnical(fromPayload)) return translateKnownMessage(fromPayload);
   const fromMessage = typeof error.message === 'string' ? error.message.trim() : '';
-  if (fromMessage && !looksTechnical(fromMessage)) return fromMessage;
+  if (fromMessage && !looksTechnical(fromMessage)) return translateKnownMessage(fromMessage);
   return fallbackForStatus(Number(error.status)) || fallback;
 }

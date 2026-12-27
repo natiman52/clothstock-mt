@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth, useStore } from '../context';
 import apiClient from '../api/client';
@@ -16,6 +17,7 @@ const emptyForm = {
 };
 
 export default function DiscountsPage() {
+  const { t } = useTranslation();
   const { isOwner } = useAuth();
   const { storesList } = useStore();
   const queryClient = useQueryClient();
@@ -95,12 +97,12 @@ export default function DiscountsPage() {
     setNotice('');
     const numValue = Number(form.value);
     if (Number.isNaN(numValue) || numValue < 0) {
-      setError('Discount value must be zero or positive.');
+      setError(t('discounts.valueRequired'));
       setBusy(false);
       return;
     }
     if (form.discount_type === 'PERCENT' && numValue > 100) {
-      setError('Percentage discount cannot exceed 100%.');
+      setError(t('discounts.percentMax'));
       setBusy(false);
       return;
     }
@@ -119,17 +121,17 @@ export default function DiscountsPage() {
     try {
       if (editingId) {
         await apiClient.patch(`/api/discounts/${editingId}/`, payload);
-        setNotice('Discount updated.');
+        setNotice(t('discounts.updated'));
       } else {
         await apiClient.post('/api/discounts/', payload);
-        setNotice('Discount created and queued for POS sync.');
+        setNotice(t('discounts.created'));
       }
       setForm(emptyForm);
       setEditingId(null);
       setVariantSearch('');
       await queryClient.invalidateQueries({ queryKey: ['discounts'] });
     } catch (err) {
-      setError(formatApiError(err, 'Could not save the discount.'));
+      setError(formatApiError(err, t('discounts.saveFailed')));
     } finally {
       setBusy(false);
     }
@@ -141,7 +143,7 @@ export default function DiscountsPage() {
       await apiClient.patch(`/api/discounts/${row.id}/`, { is_active: !row.is_active });
       await queryClient.invalidateQueries({ queryKey: ['discounts'] });
     } catch (err) {
-      setError(formatApiError(err, 'Could not update discount status.'));
+      setError(formatApiError(err, t('discounts.statusFailed')));
     }
   }
 
@@ -155,7 +157,7 @@ export default function DiscountsPage() {
       }
       await queryClient.invalidateQueries({ queryKey: ['discounts'] });
     } catch (err) {
-      setError(formatApiError(err, 'Could not delete that discount.'));
+      setError(formatApiError(err, t('discounts.deleteFailed')));
     }
   }
 
@@ -178,10 +180,10 @@ export default function DiscountsPage() {
     <main className="flex-1 p-3 sm:p-space-lg max-w-6xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
       <div className="bg-surface-container-lowest p-space-md sm:p-space-lg rounded-xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <p className="font-label-sm uppercase tracking-wider text-secondary font-semibold">Commerce &amp; Promotions</p>
-          <h1 className="font-headline-lg text-on-surface mt-0.5">Discounts</h1>
+          <p className="font-label-sm uppercase tracking-wider text-secondary font-semibold">{t('discounts.kicker')}</p>
+          <h1 className="font-headline-lg text-on-surface mt-0.5">{t('discounts.title')}</h1>
           <p className="text-sm text-on-surface-variant mt-1">
-            Create catalog or variant-scoped discounts synced to POS terminals, and audit ad-hoc worker discounts.
+            {t('discounts.subtitle')}
           </p>
         </div>
         <button
@@ -189,7 +191,7 @@ export default function DiscountsPage() {
           onClick={() => refetch()}
           className="h-10 px-3 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface text-sm font-medium cursor-pointer self-start"
         >
-          Refresh
+          {t('common.refresh')}
         </button>
       </div>
 
@@ -200,7 +202,7 @@ export default function DiscountsPage() {
         <form onSubmit={submit} className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-space-md space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-headline-sm text-on-surface">
-              {editingId ? 'Edit Discount' : 'New Catalog Discount'}
+              {editingId ? t('discounts.edit') : t('discounts.createNew')}
             </h2>
             {editingId && (
               <button
@@ -211,7 +213,7 @@ export default function DiscountsPage() {
                 }}
                 className="text-xs text-on-surface-variant underline cursor-pointer"
               >
-                Cancel editing
+                {t('discounts.cancelEditing')}
               </button>
             )}
           </div>
@@ -221,7 +223,7 @@ export default function DiscountsPage() {
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Discount name (e.g. Winter 15%)"
+              placeholder={t('discounts.namePlaceholder')}
               className="h-10 px-3 rounded-lg bg-surface-container-low lg:col-span-2"
             />
             <select
@@ -229,8 +231,8 @@ export default function DiscountsPage() {
               onChange={(e) => setForm({ ...form, discount_type: e.target.value })}
               className="h-10 px-3 rounded-lg bg-surface-container-low"
             >
-              <option value="PERCENT">Percent (%)</option>
-              <option value="AMOUNT">Fixed amount (ERN)</option>
+              <option value="PERCENT">{t('discounts.percent')}</option>
+              <option value="AMOUNT">{t('discounts.fixedAmount')}</option>
             </select>
             <input
               required
@@ -240,7 +242,7 @@ export default function DiscountsPage() {
               step="0.01"
               value={form.value}
               onChange={(e) => setForm({ ...form, value: e.target.value })}
-              placeholder={form.discount_type === 'PERCENT' ? 'Value (%)' : 'Amount (ERN)'}
+              placeholder={form.discount_type === 'PERCENT' ? t('discounts.valuePercent') : t('discounts.amountErn')}
               className="h-10 px-3 rounded-lg bg-surface-container-low font-mono"
             />
             <select
@@ -248,7 +250,7 @@ export default function DiscountsPage() {
               onChange={(e) => setForm({ ...form, store: e.target.value })}
               className="h-10 px-3 rounded-lg bg-surface-container-low"
             >
-              <option value="">All stores</option>
+              <option value="">{t('common.allStores')}</option>
               {storesList.map((store) => (
                 <option key={store.id} value={store.id}>
                   {store.code} — {store.name}
@@ -260,7 +262,7 @@ export default function DiscountsPage() {
           <div className="space-y-2 border-t border-outline-variant/20 pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                Scope to specific variants (optional — leave empty for whole sale)
+                {t('discounts.scopeHint')}
               </span>
               {form.variant_ids.length > 0 && (
                 <button
@@ -268,7 +270,7 @@ export default function DiscountsPage() {
                   onClick={() => setForm({ ...form, variant_ids: [] })}
                   className="text-xs text-error hover:underline cursor-pointer"
                 >
-                  Clear {form.variant_ids.length} selected
+                  {t('discounts.clearSelected', { count: form.variant_ids.length })}
                 </button>
               )}
             </div>
@@ -276,7 +278,7 @@ export default function DiscountsPage() {
               type="text"
               value={variantSearch}
               onChange={(e) => setVariantSearch(e.target.value)}
-              placeholder="Search SKUs to scope this discount..."
+              placeholder={t('discounts.searchSkus')}
               className="w-full sm:w-80 h-9 px-3 rounded-lg bg-surface-container-low text-sm"
             />
             <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-1">
@@ -310,7 +312,7 @@ export default function DiscountsPage() {
                   checked={form.is_active}
                   onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
                 />
-                <span>Active immediately</span>
+                <span>{t('discounts.activeImmediately')}</span>
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -318,7 +320,7 @@ export default function DiscountsPage() {
                   checked={form.one_shot}
                   onChange={(e) => setForm({ ...form, one_shot: e.target.checked })}
                 />
-                <span>One-shot (auto-deactivate after first sale)</span>
+                <span>{t('discounts.oneShot')}</span>
               </label>
             </div>
             <button
@@ -326,7 +328,7 @@ export default function DiscountsPage() {
               disabled={busy}
               className="h-10 px-6 rounded-lg bg-primary text-on-primary font-semibold disabled:opacity-50 cursor-pointer"
             >
-              {busy ? 'Saving…' : editingId ? 'Save Changes' : 'Create Discount'}
+              {busy ? t('common.saving') : editingId ? t('discounts.saveChanges') : t('discounts.create')}
             </button>
           </div>
         </form>
@@ -337,7 +339,7 @@ export default function DiscountsPage() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search discount, creator, customer..."
+          placeholder={t('discounts.searchPlaceholder')}
           className="h-10 flex-1 min-w-[200px] px-3 rounded-lg bg-surface-container-low"
         />
         <select
@@ -345,18 +347,18 @@ export default function DiscountsPage() {
           onChange={(e) => setSourceFilter(e.target.value)}
           className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
-          <option value="all">All Sources</option>
-          <option value="ADMIN">Admin</option>
-          <option value="POS_ADHOC">POS Ad-hoc</option>
+          <option value="all">{t('discounts.allSources')}</option>
+          <option value="ADMIN">{t('discounts.admin')}</option>
+          <option value="POS_ADHOC">{t('discounts.posAdhoc')}</option>
         </select>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="h-10 px-3 rounded-lg bg-surface-container-low text-sm"
         >
-          <option value="all">All Status</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
+          <option value="all">{t('common.allStatus')}</option>
+          <option value="active">{t('common.active')}</option>
+          <option value="inactive">{t('common.inactive')}</option>
         </select>
       </div>
 
@@ -365,17 +367,17 @@ export default function DiscountsPage() {
         <table className="w-full text-left text-sm">
           <thead className="bg-surface-container-low text-on-surface-variant">
             <tr>
-              <th className="p-3">Discount</th>
-              <th className="p-3">Rule</th>
-              <th className="p-3">Scope &amp; Variants</th>
-              <th className="p-3">Attribution &amp; Audit</th>
-              <th className="p-3">Status</th>
-              <th className="p-3 text-right">Actions</th>
+              <th className="p-3">{t('common.discount')}</th>
+              <th className="p-3">{t('discounts.rule')}</th>
+              <th className="p-3">{t('discounts.scope')}</th>
+              <th className="p-3">{t('discounts.attribution')}</th>
+              <th className="p-3">{t('common.status')}</th>
+              <th className="p-3 text-right">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && (
-              <tr><td colSpan={6} className="p-6 text-center text-on-surface-variant">Loading…</td></tr>
+              <tr><td colSpan={6} className="p-6 text-center text-on-surface-variant">{t('common.loading')}</td></tr>
             )}
             {filteredDiscounts.map((row) => (
               <tr key={row.id} className="border-t border-outline-variant/20 hover:bg-surface-container-low/40">
@@ -383,14 +385,14 @@ export default function DiscountsPage() {
                   <div className="font-semibold text-on-surface">{row.name}</div>
                   <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-mono">
                     <span className={`px-1.5 py-0.5 rounded font-bold ${row.source === 'POS_ADHOC' ? 'bg-amber-100 text-amber-800' : 'bg-secondary-fixed text-on-secondary-fixed'}`}>
-                      {row.source}
+                      {row.source === 'POS_ADHOC' ? t('discounts.posAdhoc') : row.source === 'ADMIN' ? t('discounts.admin') : row.source}
                     </span>
                     {row.one_shot && (
                       <span className="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">
-                        ONE-SHOT
+                        {t('discounts.oneShotUpper')}
                       </span>
                     )}
-                    <span className="text-outline">{row.usage_count || 0} uses</span>
+                    <span className="text-outline">{t('common.uses', { count: row.usage_count || 0 })}</span>
                   </div>
                 </td>
                 <td className="p-3 font-mono font-semibold">
@@ -398,7 +400,7 @@ export default function DiscountsPage() {
                 </td>
                 <td className="p-3 text-xs">
                   <div className="text-on-surface-variant mb-0.5">
-                    {row.store_name || 'All stores'}
+                    {row.store_name || t('common.allStores')}
                   </div>
                   {row.variants_detail?.length ? (
                     <div className="flex flex-wrap gap-1">
@@ -408,40 +410,40 @@ export default function DiscountsPage() {
                         </span>
                       ))}
                       {row.variants_detail.length > 3 && (
-                        <span className="text-[10px] text-outline">+{row.variants_detail.length - 3} more</span>
+                        <span className="text-[10px] text-outline">{t('common.more', { count: row.variants_detail.length - 3 })}</span>
                       )}
                     </div>
                   ) : (
-                    <span className="text-outline">Whole sale</span>
+                    <span className="text-outline">{t('common.wholeSale')}</span>
                   )}
                 </td>
                 <td className="p-3 text-xs">
-                  <div>By: <span className="font-mono font-semibold">{row.created_by_name || 'System'}</span></div>
+                  <div>{t('discounts.by', { name: row.created_by_name || t('common.system') })}</div>
                   <div className="text-outline font-mono text-[11px]">
                     {row.created_at ? new Date(row.created_at).toLocaleString() : '—'}
                   </div>
                   {(row.customer_name || row.customer_phone) && (
                     <div className="text-secondary font-mono text-[11px]">
-                      Customer: {[row.customer_name, row.customer_phone].filter(Boolean).join(' · ')}
+                      {t('discounts.customer', { value: [row.customer_name, row.customer_phone].filter(Boolean).join(' · ') })}
                     </div>
                   )}
                 </td>
                 <td className="p-3">
                   <span className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold ${row.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-surface-container text-on-surface-variant'}`}>
-                    {row.is_active ? 'ACTIVE' : 'INACTIVE'}
+                    {row.is_active ? t('common.activeUpper') : t('common.inactiveUpper')}
                   </span>
                 </td>
                 <td className="p-3 text-right space-x-2 whitespace-nowrap">
                   {isOwner && (
                     <>
                       <button type="button" className="text-primary text-xs font-semibold cursor-pointer hover:underline" onClick={() => startEdit(row)}>
-                        Edit
+                        {t('common.edit')}
                       </button>
                       <button type="button" className="text-xs font-semibold cursor-pointer hover:underline" onClick={() => toggleActive(row)}>
-                        {row.is_active ? 'Deactivate' : 'Activate'}
+                        {row.is_active ? t('common.deactivate') : t('common.activate')}
                       </button>
                       <button type="button" className="text-error text-xs font-semibold cursor-pointer hover:underline" onClick={() => remove(row.id)}>
-                        Delete
+                        {t('common.delete')}
                       </button>
                     </>
                   )}
@@ -451,7 +453,7 @@ export default function DiscountsPage() {
             {!isLoading && filteredDiscounts.length === 0 && (
               <tr>
                 <td colSpan={6} className="p-8 text-center text-on-surface-variant">
-                  No discounts match the selected filters.
+                  {t('discounts.empty')}
                 </td>
               </tr>
             )}

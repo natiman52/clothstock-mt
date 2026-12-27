@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import PrintLabelService, { PrintLabelError } from '../../services/printLabel';
 
 export default function PrintLabel({
@@ -10,6 +11,7 @@ export default function PrintLabel({
   onError,
   onBusyChange,
 }) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const count = items.length;
 
@@ -23,7 +25,7 @@ export default function PrintLabel({
     } catch (err) {
       const error = err instanceof PrintLabelError
         ? err
-        : new PrintLabelError(err?.message || 'Could not send ZPL to the printer.', { printer: err?.data || null });
+        : new PrintLabelError(err?.message || t('barcodes.sendFailed'), { printer: err?.data || null });
       onError?.(error);
     } finally {
       setBusy(false);
@@ -38,7 +40,7 @@ export default function PrintLabel({
       disabled={!count || disabled || busy}
       className={className}
     >
-      {children || (busy ? 'Sending ZPL…' : `Print selected (${count})`)}
+      {children || (busy ? t('barcodes.sendingZpl') : t('barcodes.printSelected', { count }))}
     </button>
   );
 }

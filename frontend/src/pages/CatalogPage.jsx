@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useStore } from '../context';
@@ -7,6 +8,7 @@ import { productCoverUrl } from '../utils/mediaUrl';
 import formatMoney from '../utils/formatMoney';
 
 export default function CatalogPage() {
+  const { t } = useTranslation();
   const { activeStore, activeStoreObj, isStorageScope, isAllScope, setActiveStore } = useStore();
 
   // Filter & Search states
@@ -52,16 +54,16 @@ export default function CatalogPage() {
 
       // Determine stock status from variants if available
       const totalStock = variants.reduce((sum, v) => sum + (v.stock_quantity ?? 0), 0);
-      let stockStatus = 'In Stock';
+      let stockStatusKey = 'catalog.inStock';
       let stockClass = 'text-[#047857]';
       if (skuCount === 0) {
-        stockStatus = 'No SKUs';
+        stockStatusKey = 'catalog.noSkus';
         stockClass = 'text-outline';
       } else if (totalStock < 0) {
-        stockStatus = 'Negative Balance';
+        stockStatusKey = 'catalog.negative';
         stockClass = 'text-error font-bold';
       } else if (totalStock === 0 && isStorageScope) {
-        stockStatus = 'Storage Allocated';
+        stockStatusKey = 'catalog.storageAllocated';
         stockClass = 'text-secondary font-semibold';
       }
 
@@ -77,7 +79,7 @@ export default function CatalogPage() {
         maxPrice,
         priceDisplay: firstPrice ? formatMoney(firstPrice) : '—',
         skus: variants.map((v) => v.sku).slice(0, 2).join(' • ') || '—',
-        stockStatus,
+        stockStatusKey,
         stockClass,
         totalStock,
         is_active: p.is_active ?? true,
@@ -155,11 +157,11 @@ export default function CatalogPage() {
             {isStorageScope ? 'warehouse' : 'storefront'}
           </span>
           <span className="font-label-md text-label-md text-on-surface font-semibold">
-            Catalog Scope: <span className="text-primary">{activeStoreObj.name}</span>
+            {t('catalog.scope')} <span className="text-primary">{activeStoreObj.name}</span>
           </span>
           {!isAllScope && (
             <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-mono text-[10px] font-bold">
-              {isStorageScope ? 'CENTRAL STORAGE' : 'STORE STOCKED'}
+              {isStorageScope ? t('catalog.centralStorage') : t('catalog.storeStocked')}
             </span>
           )}
         </div>
@@ -169,7 +171,7 @@ export default function CatalogPage() {
             onClick={() => setActiveStore('all')}
             className="text-[11px] font-label-sm text-on-surface-variant hover:text-primary transition-colors underline cursor-pointer"
           >
-            Show All Global Styles
+            {t('catalog.showAll')}
           </button>
         )}
       </div>
@@ -177,32 +179,32 @@ export default function CatalogPage() {
       {/* Header */}
       <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-sm border border-outline-variant/30">
         <div>
-          <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface">Styles &amp; SKU Catalog</h1>
+          <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface">{t('catalog.title')}</h1>
           <p className="font-body-sm text-body-sm text-on-surface-variant">
             {isStorageScope
-              ? 'Showing products currently held in Central Warehouse Storage.'
+              ? t('catalog.helpStorage')
               : !isAllScope
-              ? `Showing styles and SKUs with active inventory in ${activeStoreObj.name}.`
-              : 'Central merchandise styles catalog shared across cloud and offline store terminals.'}
+              ? t('catalog.helpStore', { store: activeStoreObj.name })
+              : t('catalog.helpAll')}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-label-sm text-label-sm bg-surface-container px-2.5 py-1 rounded-full font-mono font-semibold">
-            {isLoading ? '...' : `${filteredProducts.length} of ${formattedProducts.length} Styles`}
+            {isLoading ? '...' : t('catalog.styleCount', { shown: filteredProducts.length, total: formattedProducts.length })}
           </span>
           <Link
             to="/shop"
             className="h-9 px-3 border border-outline-variant/50 text-on-surface font-body-sm font-semibold rounded-lg flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[16px]">storefront</span>
-            <span>View shop</span>
+            <span>{t('catalog.viewShop')}</span>
           </Link>
           <Link
             to="/backend/catalog/new"
             className="h-9 px-3 bg-primary hover:bg-primary-container text-on-primary font-body-sm text-body-sm font-semibold rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
-            <span>Register Style</span>
+            <span>{t('catalog.register')}</span>
           </Link>
         </div>
       </div>
@@ -219,13 +221,14 @@ export default function CatalogPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search style name, style code, SKU..."
+              placeholder={t('catalog.searchPlaceholder')}
               className="w-full h-10 pl-9 pr-8 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary transition-all"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
+                aria-label={t('catalog.clearSearch')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface p-0.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">close</span>
@@ -240,7 +243,7 @@ export default function CatalogPage() {
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="w-full h-10 pl-3 pr-7 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface appearance-none focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All Categories</option>
+              <option value="ALL">{t('catalog.allCategories')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.name}>
                   {c.name}
@@ -259,10 +262,10 @@ export default function CatalogPage() {
               onChange={(e) => setStockFilter(e.target.value)}
               className="w-full h-10 pl-3 pr-7 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface appearance-none focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All Stock Status</option>
-              <option value="IN_STOCK">With SKUs / Stock</option>
-              <option value="LOW_STOCK">Low Stock (≤5 pcs)</option>
-              <option value="OUT_OF_STOCK">No SKUs Defined</option>
+              <option value="ALL">{t('catalog.allStock')}</option>
+              <option value="IN_STOCK">{t('catalog.withSkus')}</option>
+              <option value="LOW_STOCK">{t('catalog.lowStock')}</option>
+              <option value="OUT_OF_STOCK">{t('catalog.noSkusDefined')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
               expand_more
@@ -276,9 +279,9 @@ export default function CatalogPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full h-10 pl-3 pr-7 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface appearance-none focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All Status</option>
-              <option value="ACTIVE">Active Only</option>
-              <option value="INACTIVE">Inactive Only</option>
+              <option value="ALL">{t('catalog.allStatus')}</option>
+              <option value="ACTIVE">{t('catalog.activeOnly')}</option>
+              <option value="INACTIVE">{t('catalog.inactiveOnly')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
               expand_more
@@ -292,11 +295,11 @@ export default function CatalogPage() {
               onChange={(e) => setSortBy(e.target.value)}
               className="w-full h-10 pl-3 pr-7 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface appearance-none focus:outline-none cursor-pointer font-medium"
             >
-              <option value="name_asc">Sort: Name (A-Z)</option>
-              <option value="name_desc">Sort: Name (Z-A)</option>
-              <option value="skus_desc">Sort: Most SKUs</option>
-              <option value="price_asc">Sort: Price (Low → High)</option>
-              <option value="price_desc">Sort: Price (High → Low)</option>
+              <option value="name_asc">{t('catalog.sortNameAsc')}</option>
+              <option value="name_desc">{t('catalog.sortNameDesc')}</option>
+              <option value="skus_desc">{t('catalog.sortSkus')}</option>
+              <option value="price_asc">{t('catalog.sortPriceAsc')}</option>
+              <option value="price_desc">{t('catalog.sortPriceDesc')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
               sort
@@ -307,11 +310,11 @@ export default function CatalogPage() {
         {/* Active Filter Chips & Clear Action */}
         {hasActiveFilters && (
           <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-outline-variant/20 font-label-sm text-[11px]">
-            <span className="text-on-surface-variant font-medium">Active Filters:</span>
+            <span className="text-on-surface-variant font-medium">{t('catalog.activeFilters')}</span>
 
             {search.trim() && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-on-surface font-mono">
-                Query: "{search}"
+                {t('catalog.query', { value: search })}
                 <button type="button" onClick={() => setSearch('')} className="hover:text-error cursor-pointer">
                   ✕
                 </button>
@@ -320,7 +323,7 @@ export default function CatalogPage() {
 
             {categoryFilter !== 'ALL' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-bold font-mono">
-                Category: {categoryFilter}
+                {t('catalog.categoryChip', { value: categoryFilter })}
                 <button type="button" onClick={() => setCategoryFilter('ALL')} className="hover:text-error cursor-pointer">
                   ✕
                 </button>
@@ -329,7 +332,7 @@ export default function CatalogPage() {
 
             {stockFilter !== 'ALL' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-on-surface font-mono">
-                Stock: {stockFilter}
+                {t('catalog.stockChip', { value: stockFilter === 'IN_STOCK' ? t('catalog.withSkus') : stockFilter === 'LOW_STOCK' ? t('catalog.lowStock') : t('catalog.noSkusDefined') })}
                 <button type="button" onClick={() => setStockFilter('ALL')} className="hover:text-error cursor-pointer">
                   ✕
                 </button>
@@ -338,7 +341,7 @@ export default function CatalogPage() {
 
             {statusFilter !== 'ALL' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-on-surface font-mono">
-                Status: {statusFilter}
+                {t('catalog.statusChip', { value: statusFilter === 'ACTIVE' ? t('catalog.activeOnly') : t('catalog.inactiveOnly') })}
                 <button type="button" onClick={() => setStatusFilter('ALL')} className="hover:text-error cursor-pointer">
                   ✕
                 </button>
@@ -347,7 +350,7 @@ export default function CatalogPage() {
 
             {sortBy !== 'name_asc' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-on-surface font-mono">
-                Sorted
+                {t('catalog.sorted')}
                 <button type="button" onClick={() => setSortBy('name_asc')} className="hover:text-error cursor-pointer">
                   ✕
                 </button>
@@ -359,7 +362,7 @@ export default function CatalogPage() {
               onClick={handleClearFilters}
               className="ml-auto text-primary hover:underline font-semibold cursor-pointer"
             >
-              Reset Filters
+              {t('catalog.resetFilters')}
             </button>
           </div>
         )}
@@ -387,29 +390,29 @@ export default function CatalogPage() {
                   {product.name}
                 </span>
                 <span className="font-label-sm text-[10px] bg-secondary-fixed text-on-secondary-fixed px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
-                  {product.category}
+                  {product.category === 'UNCATEGORIZED' ? t('catalog.uncategorized') : product.category}
                 </span>
               </div>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="font-label-sm text-[10px] text-outline font-mono">
-                  Style: {product.style_code}
+                  {t('catalog.style', { code: product.style_code })}
                 </span>
                 <span
                   className={`font-label-sm text-[9px] px-1.5 py-0.2 rounded font-mono font-bold ${
                     product.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'
                   }`}
                 >
-                  {product.is_active ? 'ACTIVE' : 'INACTIVE'}
+                  {product.is_active ? t('catalog.active') : t('catalog.inactive')}
                 </span>
               </div>
               <div className="mt-space-sm space-y-1 font-body-sm text-body-sm text-on-surface-variant">
                 <div className="flex justify-between">
-                  <span>{product.skuCount} Active SKUs</span>
+                  <span>{t('catalog.activeSkus', { count: product.skuCount })}</span>
                   <span className="font-mono text-on-surface font-semibold">{product.priceDisplay}</span>
                 </div>
                 <div className="flex justify-between text-[11px] font-mono">
                   <span className="truncate max-w-[60%]">{product.skus}</span>
-                  <span className={product.stockClass}>{product.stockStatus}</span>
+                  <span className={product.stockClass}>{t(product.stockStatusKey)}</span>
                 </div>
               </div>
             </div>
@@ -421,14 +424,14 @@ export default function CatalogPage() {
                 className="flex items-center gap-0.5 text-on-surface-variant hover:text-primary font-label-sm text-[11px]"
               >
                 <span className="material-symbols-outlined text-[14px]">add</span>
-                <span>Add SKU</span>
+                <span>{t('catalog.addSku')}</span>
               </Link>
               <Link
                 to={`/backend/catalog/${product.id}`}
                 className="flex items-center gap-1 text-primary font-label-sm text-label-sm hover:underline"
               >
                 <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                <span>View Details</span>
+                <span>{t('catalog.viewDetails')}</span>
               </Link>
             </div>
           </div>
@@ -439,11 +442,11 @@ export default function CatalogPage() {
       {filteredProducts.length === 0 && !isLoading && (
         <div className="text-center py-16 text-on-surface-variant font-body-md bg-surface-container-lowest rounded-xl border border-outline-variant/30">
           <span className="material-symbols-outlined text-[48px] block mb-2 opacity-40">inventory_2</span>
-          <p className="font-semibold text-on-surface">No matching products found</p>
+          <p className="font-semibold text-on-surface">{t('catalog.empty')}</p>
           <p className="text-body-sm text-on-surface-variant mt-1">
             {hasActiveFilters
-              ? 'Try adjusting your search query or active filter settings.'
-              : `No products currently available in ${activeStoreObj.name}.`}
+              ? t('catalog.emptyFilters')
+              : t('catalog.emptyStore', { store: activeStoreObj.name })}
           </p>
           {hasActiveFilters && (
             <button
@@ -451,7 +454,7 @@ export default function CatalogPage() {
               onClick={handleClearFilters}
               className="mt-3 px-3 py-1.5 bg-primary text-on-primary rounded-lg font-label-sm text-label-sm cursor-pointer"
             >
-              Clear All Filters
+              {t('catalog.clearAll')}
             </button>
           )}
         </div>

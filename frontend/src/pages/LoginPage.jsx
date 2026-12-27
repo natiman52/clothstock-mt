@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useAuth } from '../context';
 import { formatApiError } from '../utils/apiError';
 
 export function LoginPage({ onLoginSuccess }) {
+  const { t } = useTranslation();
   const { login } = useAuth();
 
   const [authMode, setAuthMode] = useState('standard'); // 'standard' or 'pin'
@@ -27,7 +30,7 @@ export function LoginPage({ onLoginSuccess }) {
         onLoginSuccess();
       }
     } catch (err) {
-      setErrorMessage(formatApiError(err, 'Sign-in failed. Check your username and password.'));
+      setErrorMessage(formatApiError(err, t('login.signInFailed')));
     } finally {
       setIsLoading(false);
     }
@@ -39,6 +42,9 @@ export function LoginPage({ onLoginSuccess }) {
   return (
     <div className="bg-surface font-body-md text-body-md text-on-surface antialiased min-h-screen flex items-center justify-center p-space-lg">
       <main className="w-full max-w-md">
+        <div className="flex justify-end mb-space-md">
+          <LanguageSwitcher tone="admin" />
+        </div>
         <div className="flex flex-col w-full">
           {/* System Status Banner (Offline-First Diagnostic Bar) */}
          {/*
@@ -81,7 +87,7 @@ export function LoginPage({ onLoginSuccess }) {
                     </span>
                   </div>
                   <span className="font-label-md text-label-md text-on-surface-variant tracking-wider">
-                    SECURE POS &amp; INVENTORY GATEWAY
+                    {t('login.gateway')}
                   </span>
                 </div>
               </div>
@@ -111,7 +117,7 @@ export function LoginPage({ onLoginSuccess }) {
                 }`}
               >
                 <span className="material-symbols-outlined text-[16px]">badge</span>
-                Standard Auth
+                {t('login.standardAuth')}
               </button>
             </div>
             {/* Mode 1: Standard Credentials Form */}
@@ -153,7 +159,7 @@ export function LoginPage({ onLoginSuccess }) {
                     className="font-label-md text-label-md text-on-surface font-medium uppercase tracking-wider flex items-center gap-1"
                   >
                     <span className="material-symbols-outlined text-[14px] text-outline">id_card</span>
-                    Staff Identifier or Corporate Email
+                    {t('login.username')}
                   </label>
                   <div className="relative">
                     <input
@@ -162,12 +168,12 @@ export function LoginPage({ onLoginSuccess }) {
                       required
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="e.g. admin or staff@clothstock.internal"
+                      placeholder={t('login.usernamePlaceholder')}
                       className="w-full bg-surface-container-low text-on-surface font-label-lg text-label-lg rounded-lg py-2.5 pl-3 pr-9 placeholder:text-outline-variant placeholder:font-body-md focus:outline-none focus:bg-surface-container-lowest focus:shadow-[0_0_0_2px] focus:shadow-secondary transition-all"
                     />
                     <button
                       type="button"
-                      title="Scan Physical Badge Barcode"
+                      title={t('login.scanBadge')}
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface transition-colors p-1 flex items-center justify-center"
                     >
                       <span className="material-symbols-outlined text-[18px]">barcode_scanner</span>
@@ -183,14 +189,14 @@ export function LoginPage({ onLoginSuccess }) {
                       className="text-on-surface font-medium uppercase tracking-wider flex items-center gap-1"
                     >
                       <span className="material-symbols-outlined text-[14px] text-outline">key</span>
-                      Master Terminal Passcode
+                      {t('login.passcode')}
                     </label>
                     <button
                       type="button"
-                      onClick={() => alert('Please contact system administrator to reset passcode.')}
+                      onClick={() => alert(t('login.resetHint'))}
                       className="text-secondary hover:underline font-label-sm text-label-sm font-semibold"
                     >
-                      Reset PIN/Key
+                      {t('login.resetPin')}
                     </button>
                   </div>
                   <div className="relative">
@@ -206,6 +212,7 @@ export function LoginPage({ onLoginSuccess }) {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      title={showPassword ? t('login.hidePassword') : t('login.showPassword')}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface transition-colors p-1 flex items-center justify-center"
                     >
                       <span className="material-symbols-outlined text-[18px]">
@@ -228,8 +235,8 @@ export function LoginPage({ onLoginSuccess }) {
                     htmlFor="remember-terminal"
                     className="font-body-sm text-body-sm text-on-surface select-none cursor-pointer"
                   >
-                    Authorize &amp; bind POS terminal hardware token{' '}
-                    <span className="text-on-surface-variant font-label-sm text-label-sm">(30 Days Session)</span>
+                    {t('login.remember')}{' '}
+                    <span className="text-on-surface-variant font-label-sm text-label-sm">{t('login.rememberDays')}</span>
                   </label>
                 </div>
 
@@ -242,12 +249,12 @@ export function LoginPage({ onLoginSuccess }) {
                   {isLoading ? (
                     <>
                       <span className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
-                      <span>Authenticating Local Node...</span>
+                      <span>{t('login.signingIn')}</span>
                     </>
                   ) : (
                     <>
                       <span className="material-symbols-outlined text-[18px]">login</span>
-                      <span>Sign In to Terminal</span>
+                      <span>{t('login.signIn')}</span>
                     </>
                   )}
                 </button>
@@ -259,10 +266,10 @@ export function LoginPage({ onLoginSuccess }) {
             <div className="mt-space-lg pt-space-md flex flex-col gap-space-xs bg-surface-container-low p-space-md rounded-lg">
               <div className="flex items-center justify-between">
                 <span className="font-label-sm text-label-sm text-on-surface-variant font-bold uppercase tracking-widest">
-                  ACCESS TIER POLICY PROFILE
+                  {t('login.accessProfile')}
                 </span>
                 <span className="font-label-sm text-label-sm text-tertiary-container bg-tertiary-fixed px-1.5 py-0.5 rounded font-bold">
-                  ACTIVE PROTOCOL
+                  {t('login.activeProtocol')}
                 </span>
               </div>
 
@@ -274,14 +281,14 @@ export function LoginPage({ onLoginSuccess }) {
                 <div className="flex flex-col min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-headline-sm text-body-sm text-on-surface font-semibold">
-                      Store Associate / Cashier
+                      {t('login.cashier')}
                     </span>
                     <span className="font-label-sm text-[9px] bg-surface-container text-on-surface-variant px-1 rounded font-bold">
-                      TIER 1 (Worker)
+                      {t('login.cashierTier')}
                     </span>
                   </div>
                   <span className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                    Fast-tender POS, local inventory lookup, receipt voiding &amp; scan counts
+                    {t('login.cashierHelp')}
                   </span>
                 </div>
               </div>
@@ -294,14 +301,14 @@ export function LoginPage({ onLoginSuccess }) {
                 <div className="flex flex-col min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-headline-sm text-body-sm text-on-surface font-semibold">
-                      Store Owner / Admin
+                      {t('login.owner')}
                     </span>
                     <span className="font-label-sm text-[9px] bg-primary text-on-primary px-1 rounded font-bold">
-                      ROOT TIER 3 (Owner)
+                      {t('login.ownerTier')}
                     </span>
                   </div>
                   <span className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                    Global multi-store ledger, pricing catalog, sync conflict arbitration &amp; staff audit
+                    {t('login.ownerHelp')}
                   </span>
                 </div>
               </div>
@@ -311,10 +318,10 @@ export function LoginPage({ onLoginSuccess }) {
             <div className="mt-space-md flex flex-col gap-1 text-center">
               <div className="flex items-center justify-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm">
                 <span className="material-symbols-outlined text-[14px] text-tertiary-container">encrypted</span>
-                <span>FIPS 140-2 Level 3 Secure Enclave Attested</span>
+                <span>{t('login.enclave')}</span>
               </div>
               <p className="font-body-sm text-[11px] leading-tight text-outline">
-                Unauthorized access attempts are logged with terminal MAC ID and IP telemetry. Offline transactions auto-reconcile on network restoration.
+                {t('login.disclaimer')}
               </p>
             </div>
           </div>
@@ -322,14 +329,14 @@ export function LoginPage({ onLoginSuccess }) {
           {/* Operational Footer Controls */}
           <div className="w-full flex items-center justify-center mt-space-md">
             <Link to="/" className="font-label-sm text-sm font-semibold text-primary">
-              Browse the shop
+              {t('login.browseShop')}
             </Link>
           </div>
           <div className="w-full flex items-center justify-between mt-space-md px-space-xs text-on-surface-variant">
             <div className="flex items-center gap-space-xs font-label-sm text-label-sm">
               <span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>
               <span>
-                Terminal ID: <strong className="text-on-surface font-mono">ClothStock V1</strong>
+                {t('login.terminalId')} <strong className="text-on-surface font-mono">ClothStock V1</strong>
               </span>
             </div>
           </div>

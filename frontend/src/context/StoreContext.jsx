@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { StoreContext } from './storeContextDef';
 import apiClient from '../api/client';
@@ -6,6 +7,7 @@ import apiClient from '../api/client';
 const ACTIVE_STORE_STORAGE_KEY = 'clothstock_active_store';
 
 export function StoreProvider({ children }) {
+  const { t } = useTranslation();
   // Store state initialized from localStorage, defaulting to 'all'
   const [activeStore, setActiveStoreState] = useState(() => {
     try {
@@ -42,14 +44,14 @@ export function StoreProvider({ children }) {
     if (activeStore === 'all') {
       return {
         id: 'all',
-        name: 'All Store Nodes',
+        name: t('common.allStores'),
         code: 'ALL',
       };
     }
     if (activeStore === 'storage' || activeStore === 'warehouse') {
       return {
         id: null,
-        name: 'Central storage',
+        name: t('nav.centralStorage'),
         code: 'STORAGE',
       };
     }
@@ -59,10 +61,10 @@ export function StoreProvider({ children }) {
     if (found) return found;
     return {
       id: activeStore,
-      name: `Store #${activeStore}`,
+      name: t('common.storeNumber', { id: activeStore }),
       code: `STORE-${activeStore}`,
     };
-  }, [activeStore, storesList]);
+  }, [activeStore, storesList, t]);
 
   const isStorageScope = activeStore === 'storage' || activeStore === 'warehouse';
   const isAllScope = activeStore === 'all';

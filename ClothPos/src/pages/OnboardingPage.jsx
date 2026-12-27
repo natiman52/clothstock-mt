@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { pos } from '../api/pos';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 const MIN_PASSWORD_LEN = 8;
 
 export default function OnboardingPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [storeCode, setStoreCode] = useState('');
   const [username, setUsername] = useState('');
@@ -15,11 +18,11 @@ export default function OnboardingPage() {
   const [errorMessage, setErrorMessage] = useState('');
 
   function validate() {
-    if (!username.trim()) return 'Username is required.';
+    if (!username.trim()) return t('onboarding.usernameRequired');
     if (password.length < MIN_PASSWORD_LEN) {
-      return `Password must be at least ${MIN_PASSWORD_LEN} characters.`;
+      return t('onboarding.passwordLength', { count: MIN_PASSWORD_LEN });
     }
-    if (password !== passwordConfirm) return 'Password confirmation does not match.';
+    if (password !== passwordConfirm) return t('onboarding.passwordMismatch');
     return '';
   }
 
@@ -41,7 +44,7 @@ export default function OnboardingPage() {
       });
       navigate('/', { replace: true });
     } catch (err) {
-      setErrorMessage(err.message || 'Onboarding failed. Check the network connection to ClothStock.');
+      setErrorMessage(err.message || t('onboarding.failed'));
     } finally {
       setIsLoading(false);
     }
@@ -50,6 +53,9 @@ export default function OnboardingPage() {
   return (
     <div className="bg-surface font-body-md text-body-md text-on-surface antialiased min-h-screen flex items-center justify-center p-space-lg">
       <main className="w-full max-w-md">
+        <div className="flex justify-end mb-space-md">
+          <LanguageSwitcher />
+        </div>
         <div className="w-full bg-surface-container-lowest rounded-xl shadow-xl p-space-lg sm:p-space-xl flex flex-col relative overflow-hidden">
           <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full bg-secondary-container/10 blur-2xl pointer-events-none" />
           <div className="absolute -bottom-20 -left-20 w-44 h-44 rounded-full bg-tertiary-fixed-dim/15 blur-2xl pointer-events-none" />
@@ -63,11 +69,11 @@ export default function OnboardingPage() {
                 <div className="flex items-center gap-space-xs">
                   <span className="font-headline-sm text-on-surface font-bold tracking-tight">ClothPos</span>
                   <span className="font-label-sm uppercase bg-surface-container px-1.5 py-0.5 rounded text-secondary font-bold">
-                    First launch
+                    {t('onboarding.firstLaunch')}
                   </span>
                 </div>
                 <span className="font-label-md text-on-surface-variant tracking-wider">
-                  TERMINAL ENROLLMENT
+                  {t('onboarding.enrollment')}
                 </span>
               </div>
             </div>
@@ -78,7 +84,7 @@ export default function OnboardingPage() {
           </div>
 
           <p className="font-body-sm text-on-surface-variant mb-space-md relative z-10">
-            Bind this terminal to a retail store, or leave the store code blank for Main Storage. After enrollment it opens checkout until you sign out to change store.
+            {t('onboarding.intro')}
           </p>
 
           {errorMessage && (
@@ -90,7 +96,7 @@ export default function OnboardingPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-space-md relative z-10">
             <label className="flex flex-col gap-1">
-              <span className="font-label-sm text-outline uppercase tracking-wider">Store code (optional)</span>
+              <span className="font-label-sm text-outline uppercase tracking-wider">{t('onboarding.storeCode')}</span>
               <input
                 value={storeCode}
                 onChange={(e) => setStoreCode(e.target.value)}
@@ -98,14 +104,14 @@ export default function OnboardingPage() {
                 autoCapitalize="characters"
                 autoComplete="off"
                 className="h-10 px-3 rounded-lg bg-surface-container-low text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/40"
-                placeholder="Leave empty for Main Storage"
+                placeholder={t('onboarding.storePlaceholder')}
               />
             </label>
             <p className="-mt-2 font-label-sm text-on-surface-variant">
-              Leave blank to enroll against central warehouse inventory (store=null). Enter a retail store code to bind this terminal to a branch.
+              {t('onboarding.storeHelp')}
             </p>
             <label className="flex flex-col gap-1">
-              <span className="font-label-sm text-outline uppercase tracking-wider">Username</span>
+              <span className="font-label-sm text-outline uppercase tracking-wider">{t('onboarding.username')}</span>
               <input
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -115,7 +121,7 @@ export default function OnboardingPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label-sm text-outline uppercase tracking-wider">Password</span>
+              <span className="font-label-sm text-outline uppercase tracking-wider">{t('onboarding.password')}</span>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -138,7 +144,7 @@ export default function OnboardingPage() {
               </div>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-label-sm text-outline uppercase tracking-wider">Confirm password</span>
+              <span className="font-label-sm text-outline uppercase tracking-wider">{t('onboarding.confirmPassword')}</span>
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={passwordConfirm}
@@ -154,10 +160,10 @@ export default function OnboardingPage() {
               disabled={isLoading}
               className="h-11 mt-1 rounded-lg bg-primary text-on-primary font-headline-sm disabled:opacity-50"
             >
-              {isLoading ? 'Enrolling terminal…' : 'Enroll this terminal'}
+              {isLoading ? t('onboarding.enrolling') : t('onboarding.enroll')}
             </button>
             <p className="font-label-sm text-outline text-center">
-              Requires ClothStock at the configured API URL. Password is hashed with Argon2 locally; plaintext is never saved.
+              {t('onboarding.footnote')}
             </p>
           </form>
         </div>

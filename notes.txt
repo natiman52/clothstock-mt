@@ -22,3 +22,5 @@ Note:- completed all required updates above this section now reqiures to update 
 #### Animations
 
 1) the page should start featuring a women then when scrolled should go to the hero section
+2) add amahric and english and finally add a defult that uses both amaharic/English
+3) make the pos download and store required fonts/icons 

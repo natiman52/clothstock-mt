@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { getToken } from '../utils/token';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8001').replace(/\/+$/, '');
@@ -30,7 +31,7 @@ export async function downloadQzSetup(platform = detectQzSetupPlatform()) {
     headers: token ? { Authorization: `Token ${token}` } : {},
   });
   if (!response.ok) {
-    throw new Error('Could not download the QZ Tray installer.');
+    throw new Error(i18n.t('settings.qzDownloadFailed'));
   }
   const blob = await response.blob();
   const filename = setupFilename(platform);
@@ -42,17 +43,10 @@ export async function downloadQzSetup(platform = detectQzSetupPlatform()) {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
-  if (platform === 'windows') {
-    return `Downloaded ${filename}. Right-click it → Run with PowerShell, then Connect QZ Tray.`;
-  }
-  if (platform === 'macos') {
-    return `Downloaded ${filename}. Double-click it, then Connect QZ Tray.`;
-  }
-  return `Downloaded ${filename}. In a terminal run: bash ~/Downloads/${filename}`;
+  return { platform, filename };
 }
 
 export async function installQzCertificate() {
   openQzSetupPage();
-  const message = await downloadQzSetup();
-  return `${message} A setup page also opened in your browser for other devices.`;
+  return downloadQzSetup();
 }

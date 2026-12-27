@@ -1,0 +1,51 @@
+{
+  "language": {
+    "label": "ቋንቋ"
+  },
+  "app": {
+    "starting": "ናይ POS ኖድ ይጅምር ኣሎ...",
+    "checking": "ምድላው ተርሚናል ይምርመር ኣሎ...",
+    "retry": "እንደገና ፈትን",
+    "setupFailed": "ምድላው ተርሚናል ክምርመር ኣይከኣለን።",
+    "checkoutTerminal": "ናይ ክፍሊት ተርሚናል",
+    "localTerminal": "ከባቢያዊ ተርሚናል",
+    "noStore": "ድኳን የለን",
+    "browserPreview": "ቅድመ ትርኢት መርበብ",
+    "directSale": "ቀጥታ መሸጣ፡ {{state}}",
+    "on": "በሪሁ",
+    "off": "ጠፊኡ",
+    "directSaleOn": "ስካን ብቕልጡፍ መሸጣ ይምዝግብ",
+    "directSaleOff": "ስካን ነቲ እቃ ናብ ዕዳጋ ይውስኽ",
+    "cloudReady": "ደበና፡ ድሉው",
+    "cloudOffline": "ደበና፡ ካብ መስመር ወጻኢ",
+    "mutations": "{{count}} ለውጢ",
+    "syncTitle": "ምስ ClothStock ኣዋሃሃድ"
+  },
+  "nav": {
+    "checkout": "ክፍሊት",
+    "products": "ፍርያት",
+    "variants": "ዓይነታት",
+    "categories": "ምድባት",
+    "sales": "ታሪኽ መሸጣ",
+    "barcodes": "ናይ ባርኮድ መለለዪ",
+    "settings": "ምውህሃድን ምስንዳእን"
+  },
+  "onboarding": {
+    "firstLaunch": "ፈለማ ምጅማር",
+    "enrollment": "ምዝገባ ተርሚናል",
+    "intro": "ነዚ ተርሚናል ምስ ናይ ችርቻሮ ድኳን ኣተሓሕዞ፣ ወይ ኮድ ድኳን ባዶ ግደፎ ንማእከላይ መኽዘን። ምዝገባ ምስ ተዛዘመ ክሳብ እትወጽእ ክፍሊት ይኽፈት።",
+    "storeCode": "ኮድ ድኳን (ኣማራጺ)",
+    "storePlaceholder": "ንማእከላይ መኽዘን ባዶ ግደፍ",
+    "storeHelp": "ባዶ እንተገዲፍካ ምስ ማእከላይ መኽዘን ይምዝገብ። ኮድ ድኳን እንተኣእቲኻ ተርሚናል ምስቲ ቅርንጫፍ ይተሓሓዝ።",
+    "username": "ስም ተጠቃሚ",
+    "password": "መሕለፊ ቓል",
+    "confirmPassword": "መሕለፊ ቓል ኣረጋግጽ",
+    "enrolling": "ተርሚናል ይምዝገብ ኣሎ…",
+    "enroll": "ነዚ ተርሚናል መዝግብ",
+    "footnote": "ኣብ ዝተዋደደ ኣድራሻ API ClothStock የድሊ። መሕለፊ ቓል ብArgon2 ኣብ ከባቢ ይምስጠር፤ ግልጺ ጽሑፍ ኣይክዘንን እዩ።",
+    "usernameRequired": "ስም ተጠቃሚ የድሊ።",
+    "passwordLength": "መሕለፊ ቓል እንተወሓደ {{count}} ፊደላት ክኸውን ኣለዎ።",
+    "passwordMismatch": "ምርግጋጽ መሕለፊ ቓል ኣይሰማማዕን።",
+    "failed": "ምዝገባ ኣይተዓወተን። ምትእስሳር ናብ ClothStock ኣረጋግጽ።"
+  }
+}

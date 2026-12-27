@@ -1,9 +1,11 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
 import { formatApiError } from '../utils/apiError';
 
 export default function StoresPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
@@ -79,7 +81,7 @@ export default function StoresPage() {
     e.preventDefault();
     setErrorMsg('');
     if (!formData.name.trim() || !formData.code.trim()) {
-      setErrorMsg('Store name and unique store code are required.');
+      setErrorMsg(t('stores.nameCodeRequired'));
       return;
     }
 
@@ -109,13 +111,14 @@ export default function StoresPage() {
         is_active: true,
       });
     } catch (err) {
-      setErrorMsg(formatApiError(err, 'Could not create the store. Check the name and unique code.'));
+      setErrorMsg(formatApiError(err, t('stores.saveFailed')));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const storeCount = stores.length;
+  const sortLabel = sortBy === 'name_desc' ? t('common.nameZa') : t('stores.codeZa');
 
   return (
     <main className="flex-1 p-3 sm:p-space-lg max-w-7xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
@@ -125,21 +128,21 @@ export default function StoresPage() {
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-primary text-[20px]">storefront</span>
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">
-              Location Network
+              {t('stores.kicker')}
             </span>
           </div>
           <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">
-            Stores
+            {t('stores.title')}
           </h1>
           <p className="font-body-md text-body-sm sm:text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
-            Configure retail branches. Central warehouse stock lives on inventory with no store (store=null), not as a warehouse location record.
+            {t('stores.subtitle')}
           </p>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-space-md flex-wrap shrink-0">
           <div className="hidden xl:flex items-center gap-space-lg px-space-md py-1 rounded bg-surface-container-low shadow-sm">
             <div className="flex flex-col">
-              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Retail Stores</span>
+              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">{t('stores.retailStores')}</span>
               <span className="font-headline-sm text-body-lg text-primary font-mono font-bold">
                 {isLoading ? '…' : storeCount}
               </span>
@@ -156,7 +159,7 @@ export default function StoresPage() {
             className="h-10 px-space-md sm:px-space-lg bg-primary hover:bg-primary-container text-on-primary font-body-md text-body-md font-semibold rounded-lg shadow-sm flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">add_business</span>
-            <span>Create Store Location</span>
+            <span>{t('stores.create')}</span>
           </button>
         </div>
       </div>
@@ -173,7 +176,7 @@ export default function StoresPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, code, address, phone..."
+              placeholder={t('stores.searchPlaceholder')}
               className="w-full h-10 pl-9 pr-8 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary transition-all"
             />
             {search && (
@@ -192,9 +195,9 @@ export default function StoresPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="all">All Status</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+              <option value="all">{t('common.allStatus')}</option>
+              <option value="active">{t('common.active')}</option>
+              <option value="inactive">{t('common.inactive')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -206,9 +209,9 @@ export default function StoresPage() {
               onChange={(e) => setSortBy(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="name_asc">Name (A–Z)</option>
-              <option value="name_desc">Name (Z–A)</option>
-              <option value="code_asc">Code (A–Z)</option>
+              <option value="name_asc">{t('common.nameAsc')}</option>
+              <option value="name_desc">{t('common.nameDesc')}</option>
+              <option value="code_asc">{t('stores.codeAsc')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -219,7 +222,7 @@ export default function StoresPage() {
             className="h-10 px-3 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <span className="material-symbols-outlined text-[18px]">refresh</span>
-            <span className="font-label-md text-label-md font-semibold hidden sm:inline">Refresh</span>
+            <span className="font-label-md text-label-md font-semibold hidden sm:inline">{t('common.refresh')}</span>
           </button>
 
           {activeFiltersCount > 0 && (
@@ -228,7 +231,7 @@ export default function StoresPage() {
               onClick={resetFilters}
               className="h-10 px-3 text-error hover:bg-error-container/30 rounded-lg font-label-md text-label-md font-semibold transition-colors cursor-pointer shrink-0"
             >
-              Reset Filters
+              {t('common.resetFilters')}
             </button>
           )}
         </div>
@@ -236,27 +239,27 @@ export default function StoresPage() {
         {/* Active filter chips */}
         {activeFiltersCount > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-            <span className="text-outline font-medium">Filters:</span>
+            <span className="text-outline font-medium">{t('common.filters')}</span>
             {search && (
               <span className="inline-flex items-center gap-1 bg-surface-container px-2 py-0.5 rounded-full text-on-surface">
-                Search: "{search}"
+                {t('common.searchChip', { value: search })}
                 <button onClick={() => setSearch('')} className="hover:text-error cursor-pointer">✕</button>
               </span>
             )}
             {statusFilter !== 'all' && (
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${statusFilter === 'active' ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'}`}>
-                Status: {statusFilter === 'active' ? 'Active' : 'Inactive'}
+                {t('common.statusChip', { value: statusFilter === 'active' ? t('common.active') : t('common.inactive') })}
                 <button onClick={() => setStatusFilter('all')} className="hover:opacity-70 cursor-pointer">✕</button>
               </span>
             )}
             {sortBy !== 'name_asc' && (
               <span className="inline-flex items-center gap-1 bg-surface-container px-2 py-0.5 rounded-full text-on-surface">
-                Sorted: {sortBy === 'name_desc' ? 'Name Z–A' : 'Code A–Z'}
+                {t('stores.sorted', { value: sortLabel })}
                 <button onClick={() => setSortBy('name_asc')} className="hover:text-error cursor-pointer">✕</button>
               </span>
             )}
             <span className="text-outline ml-auto font-mono">
-              {filteredStores.length} of {stores.length} locations
+              {t('stores.ofLocations', { shown: filteredStores.length, total: stores.length })}
             </span>
           </div>
         )}
@@ -265,13 +268,13 @@ export default function StoresPage() {
       {/* Loading & Error States */}
       {isLoading && (
         <div className="bg-surface-container-lowest rounded-xl p-space-lg text-center text-on-surface-variant animate-pulse font-body-md">
-          Loading store locations…
+          {t('stores.loading')}
         </div>
       )}
       {isError && (
         <div className="bg-error-container text-on-error-container rounded-xl p-space-md font-body-md flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px]">error</span>
-          Failed to fetch store locations.
+          {t('stores.fetchFailed')}
         </div>
       )}
 
@@ -312,14 +315,14 @@ export default function StoresPage() {
 
               <div className="mt-space-md pt-space-xs border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[11px]">
                 <span className="font-mono text-outline">
-                  RETAIL BRANCH
+                  {t('stores.retailBranch')}
                 </span>
                 <span
                   className={`px-1.5 py-0.5 rounded font-mono font-bold ${
                     store.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'
                   }`}
                 >
-                  {store.is_active ? 'ACTIVE' : 'INACTIVE'}
+                  {store.is_active ? t('common.activeUpper') : t('common.inactiveUpper')}
                 </span>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2">
@@ -339,7 +342,7 @@ export default function StoresPage() {
                   }}
                   className="h-9 rounded-lg border border-outline-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container"
                 >
-                  Edit store
+                  {t('stores.editStore')}
                 </button>
                 <button
                   type="button"
@@ -353,7 +356,7 @@ export default function StoresPage() {
                   }}
                   className="h-9 rounded-lg border border-outline-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container"
                 >
-                  Assign workers ({users.filter((u) => (u.stores || []).map(Number).includes(Number(store.id))).length})
+                  {t('stores.assignWorkers', { count: users.filter((u) => (u.stores || []).map(Number).includes(Number(store.id))).length })}
                 </button>
               </div>
             </div>
@@ -365,7 +368,7 @@ export default function StoresPage() {
         <div className="fixed inset-0 z-50 flex justify-end bg-on-surface/40 backdrop-blur-xs" onClick={() => setAssignStore(null)}>
           <div className="flex h-full w-full flex-col bg-surface-container-lowest shadow-2xl sm:max-w-md" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-outline-variant/30 p-space-lg">
-              <h2 className="font-headline-sm">Assign staff · {assignStore.name}</h2>
+              <h2 className="font-headline-sm">{t('stores.assignStaff', { name: assignStore.name })}</h2>
               <button type="button" onClick={() => setAssignStore(null)}>
                 <span className="material-symbols-outlined">close</span>
               </button>
@@ -406,14 +409,14 @@ export default function StoresPage() {
                     await queryClient.invalidateQueries({ queryKey: ['stores'] });
                     setAssignStore(null);
                   } catch (err) {
-                    setAssignError(formatApiError(err, 'Could not save store assignments.'));
+                    setAssignError(formatApiError(err, t('stores.assignFailed')));
                   } finally {
                     setAssignBusy(false);
                   }
                 }}
                 className="h-11 w-full rounded-lg bg-primary font-semibold text-on-primary disabled:opacity-50"
               >
-                {assignBusy ? 'Saving…' : 'Save assignments'}
+                {assignBusy ? t('common.saving') : t('stores.saveAssignments')}
               </button>
             </div>
           </div>
@@ -436,7 +439,7 @@ export default function StoresPage() {
                   <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
                     <span className="material-symbols-outlined text-[18px]">add_business</span>
                   </div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">{editingId ? 'Edit Store' : 'Create Store Location'}</h2>
+                  <h2 className="font-headline-sm text-headline-sm text-on-surface">{editingId ? t('stores.edit') : t('stores.create')}</h2>
                 </div>
                 <button
                   type="button"
@@ -457,57 +460,57 @@ export default function StoresPage() {
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                    Store Location Name <span className="text-error">*</span>
+                    {t('stores.name')} <span className="text-error">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="e.g. SoHo Flagship, Brooklyn Hub, Miami Pop-up"
+                    placeholder={t('stores.namePlaceholder')}
                     className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
                   />
                 </div>
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                    Unique Store Code <span className="text-error">*</span>
+                    {t('stores.code')} <span className="text-error">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                    placeholder="e.g. SOHO-01, BKLYN-02, WH-NEWARK"
+                    placeholder={t('stores.codePlaceholder')}
                     className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono uppercase focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
                   />
                   <span className="font-label-sm text-[10px] text-outline font-mono mt-1 block">
-                    Monospace identifier attached to headers and offline sync events.
+                    {t('stores.codeHint')}
                   </span>
                 </div>
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                    Address / Physical Location
+                    {t('stores.address')}
                   </label>
                   <textarea
                     rows={2}
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder="e.g. 524 Broadway, New York, NY 10012"
+                    placeholder={t('stores.addressPlaceholder')}
                     className="w-full p-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm resize-none"
                   />
                 </div>
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                    Phone / Contact Number
+                    {t('stores.phone')}
                   </label>
                   <input
                     type="text"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="e.g. +1 (212) 555-0199"
+                    placeholder={t('stores.phonePlaceholder')}
                     className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
                   />
                 </div>
@@ -515,10 +518,10 @@ export default function StoresPage() {
                 <div className="flex items-center justify-between p-3 bg-surface-container-low rounded-lg">
                   <div>
                     <span className="font-body-md font-semibold text-on-surface block text-[13px]">
-                      Active Location
+                      {t('stores.activeLocation')}
                     </span>
                     <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">
-                      Available for terminals and stock transfers
+                      {t('stores.activeHint')}
                     </span>
                   </div>
                   <input
@@ -537,7 +540,7 @@ export default function StoresPage() {
                 onClick={() => setIsDrawerOpen(false)}
                 className="flex-1 h-11 bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md font-semibold rounded-lg transition-colors cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
@@ -545,7 +548,7 @@ export default function StoresPage() {
                 disabled={isSubmitting}
                 className="flex-1 h-11 bg-primary hover:bg-primary-container text-on-primary font-body-md font-semibold rounded-lg shadow-md transition-colors disabled:opacity-60 cursor-pointer"
               >
-                {isSubmitting ? 'Saving…' : editingId ? 'Save changes' : 'Save Store'}
+                {isSubmitting ? t('common.saving') : editingId ? t('common.saveChanges') : t('stores.save')}
               </button>
             </div>
           </div>

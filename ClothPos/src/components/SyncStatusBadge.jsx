@@ -1,4 +1,7 @@
+import { useTranslation } from 'react-i18next';
+
 export default function SyncStatusBadge({ status, busy, onSync }) {
+  const { t } = useTranslation();
   const syncing = busy || status?.syncing;
 
   return (
@@ -12,7 +15,7 @@ export default function SyncStatusBadge({ status, busy, onSync }) {
           />
         </span>
         <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">
-          {status?.pendingEvents || 0} MUTATIONS
+          {t('app.mutations', { count: status?.pendingEvents || 0 })}
         </span>
       </div>
       <button
@@ -20,7 +23,7 @@ export default function SyncStatusBadge({ status, busy, onSync }) {
         onClick={onSync}
         disabled={syncing}
         className="p-1.5 rounded hover:bg-surface-container text-on-surface-variant disabled:opacity-50"
-        title="Sync with ClothStock"
+        title={t('app.syncTitle')}
       >
         <span className={`material-symbols-outlined text-[18px] ${syncing ? 'animate-spin' : ''}`}>
           sync

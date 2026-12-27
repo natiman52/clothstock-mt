@@ -1,9 +1,11 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
 import { formatApiError } from '../utils/apiError';
 
 export default function CategoriesPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
@@ -77,7 +79,7 @@ export default function CategoriesPage() {
     e.preventDefault();
     setErrorMsg('');
     if (!formData.name.trim()) {
-      setErrorMsg('Category name is required.');
+      setErrorMsg(t('categories.nameRequired'));
       return;
     }
 
@@ -102,11 +104,17 @@ export default function CategoriesPage() {
       setEditingId(null);
       setFormData({ name: '', code: '', description: '', is_active: true });
     } catch (err) {
-      setErrorMsg(formatApiError(err, 'Could not save the category. Check the name and try again.'));
+      setErrorMsg(formatApiError(err, t('categories.saveFailed')));
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const sortLabel = sortBy === 'name_desc'
+    ? t('common.nameZa')
+    : sortBy === 'products_desc'
+      ? t('categories.mostProducts')
+      : t('categories.fewestProducts');
 
   return (
     <main className="flex-1 p-3 sm:p-space-lg max-w-7xl w-full mx-auto pb-24 md:pb-12 space-y-space-md">
@@ -116,28 +124,28 @@ export default function CategoriesPage() {
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-primary text-[20px]">category</span>
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">
-              Taxonomy &amp; Hierarchy
+              {t('categories.kicker')}
             </span>
           </div>
           <h1 className="font-headline-lg text-headline-sm sm:text-headline-lg text-on-surface tracking-tight mt-0.5">
-            Product Categories
+            {t('categories.title')}
           </h1>
           <p className="font-body-md text-body-sm sm:text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
-            Organize styles into apparel departments and merchandise categories for catalog routing.
+            {t('categories.subtitle')}
           </p>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-space-md flex-wrap shrink-0">
           <div className="hidden xl:flex items-center gap-space-lg px-space-md py-1 rounded bg-surface-container-low shadow-sm">
             <div className="flex flex-col">
-              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Total Categories</span>
+              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">{t('categories.total')}</span>
               <span className="font-headline-sm text-body-lg text-primary font-mono font-bold">
                 {isLoading ? '…' : categories.length}
               </span>
             </div>
             <div className="h-6 w-px bg-surface-container-highest" />
             <div className="flex flex-col">
-              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">Showing</span>
+              <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">{t('common.showing')}</span>
               <span className="font-headline-sm text-body-lg text-secondary font-mono font-bold">
                 {isLoading ? '…' : filteredCategories.length}
               </span>
@@ -154,7 +162,7 @@ export default function CategoriesPage() {
             className="h-10 px-space-md sm:px-space-lg bg-primary hover:bg-primary-container text-on-primary font-body-md text-body-md font-semibold rounded-lg shadow-sm flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>
-            <span>Create Category</span>
+            <span>{t('categories.create')}</span>
           </button>
         </div>
       </div>
@@ -171,7 +179,7 @@ export default function CategoriesPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, code, description..."
+              placeholder={t('categories.searchPlaceholder')}
               className="w-full h-10 pl-9 pr-8 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary transition-all"
             />
             {search && (
@@ -190,9 +198,9 @@ export default function CategoriesPage() {
               onChange={(e) => setProductsFilter(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="all">All Categories</option>
-              <option value="has_products">With Products</option>
-              <option value="empty">Empty (No Products)</option>
+              <option value="all">{t('categories.allCategories')}</option>
+              <option value="has_products">{t('categories.withProducts')}</option>
+              <option value="empty">{t('categories.emptyProducts')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -204,9 +212,9 @@ export default function CategoriesPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="all">All Status</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+              <option value="all">{t('common.allStatus')}</option>
+              <option value="active">{t('common.active')}</option>
+              <option value="inactive">{t('common.inactive')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -218,10 +226,10 @@ export default function CategoriesPage() {
               onChange={(e) => setSortBy(e.target.value)}
               className="h-10 pl-3 pr-8 bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface appearance-none focus:outline-none focus:ring-1 focus:ring-secondary cursor-pointer"
             >
-              <option value="name_asc">Name (A–Z)</option>
-              <option value="name_desc">Name (Z–A)</option>
-              <option value="products_desc">Most Products</option>
-              <option value="products_asc">Fewest Products</option>
+              <option value="name_asc">{t('common.nameAsc')}</option>
+              <option value="name_desc">{t('common.nameDesc')}</option>
+              <option value="products_desc">{t('categories.mostProducts')}</option>
+              <option value="products_asc">{t('categories.fewestProducts')}</option>
             </select>
             <span className="material-symbols-outlined text-on-surface-variant text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
           </div>
@@ -232,7 +240,7 @@ export default function CategoriesPage() {
             className="h-10 px-3 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <span className="material-symbols-outlined text-[18px]">refresh</span>
-            <span className="font-label-md text-label-md font-semibold hidden sm:inline">Refresh</span>
+            <span className="font-label-md text-label-md font-semibold hidden sm:inline">{t('common.refresh')}</span>
           </button>
 
           {activeFiltersCount > 0 && (
@@ -241,7 +249,7 @@ export default function CategoriesPage() {
               onClick={resetFilters}
               className="h-10 px-3 text-error hover:bg-error-container/30 rounded-lg font-label-md text-label-md font-semibold transition-colors cursor-pointer shrink-0"
             >
-              Reset Filters
+              {t('common.resetFilters')}
             </button>
           )}
         </div>
@@ -249,33 +257,33 @@ export default function CategoriesPage() {
         {/* Active filter chips */}
         {activeFiltersCount > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-            <span className="text-outline font-medium">Active filters:</span>
+            <span className="text-outline font-medium">{t('common.activeFilters')}</span>
             {search && (
               <span className="inline-flex items-center gap-1 bg-surface-container px-2 py-0.5 rounded-full text-on-surface">
-                Search: "{search}"
+                {t('common.searchChip', { value: search })}
                 <button onClick={() => setSearch('')} className="hover:text-error cursor-pointer">✕</button>
               </span>
             )}
             {productsFilter !== 'all' && (
               <span className="inline-flex items-center gap-1 bg-secondary-fixed/50 text-on-secondary-fixed px-2 py-0.5 rounded-full">
-                {productsFilter === 'has_products' ? 'Has Products' : 'Empty Categories'}
+                {productsFilter === 'has_products' ? t('categories.hasProducts') : t('categories.emptyCategories')}
                 <button onClick={() => setProductsFilter('all')} className="hover:opacity-70 cursor-pointer">✕</button>
               </span>
             )}
             {statusFilter !== 'all' && (
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${statusFilter === 'active' ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'}`}>
-                Status: {statusFilter === 'active' ? 'Active' : 'Inactive'}
+                {t('common.statusChip', { value: statusFilter === 'active' ? t('common.active') : t('common.inactive') })}
                 <button onClick={() => setStatusFilter('all')} className="hover:opacity-70 cursor-pointer">✕</button>
               </span>
             )}
             {sortBy !== 'name_asc' && (
               <span className="inline-flex items-center gap-1 bg-surface-container px-2 py-0.5 rounded-full text-on-surface">
-                Sort: {sortBy === 'name_desc' ? 'Name Z–A' : sortBy === 'products_desc' ? 'Most Products' : 'Fewest Products'}
+                {t('common.sortChip', { value: sortLabel })}
                 <button onClick={() => setSortBy('name_asc')} className="hover:text-error cursor-pointer">✕</button>
               </span>
             )}
             <span className="text-outline ml-auto font-mono">
-              {filteredCategories.length} of {categories.length} categories
+              {t('categories.ofCategories', { shown: filteredCategories.length, total: categories.length })}
             </span>
           </div>
         )}
@@ -284,13 +292,13 @@ export default function CategoriesPage() {
       {/* Loading & Error States */}
       {isLoading && (
         <div className="bg-surface-container-lowest rounded-xl p-space-lg text-center text-on-surface-variant animate-pulse font-body-md">
-          Loading catalog categories…
+          {t('categories.loading')}
         </div>
       )}
       {isError && (
         <div className="bg-error-container text-on-error-container rounded-xl p-space-md font-body-md flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px]">error</span>
-          Failed to fetch categories. Please check backend connection.
+          {t('categories.fetchFailed')}
         </div>
       )}
 
@@ -308,7 +316,7 @@ export default function CategoriesPage() {
                     {cat.name}
                   </span>
                   <span className="font-label-sm text-[10px] bg-secondary-fixed text-on-secondary-fixed px-1.5 py-0.5 rounded font-mono font-bold shrink-0">
-                    {cat.code || 'NO-CODE'}
+                    {cat.code || t('common.noCode')}
                   </span>
                 </div>
                 {cat.description ? (
@@ -317,7 +325,7 @@ export default function CategoriesPage() {
                   </p>
                 ) : (
                   <p className="font-body-sm text-body-sm text-outline italic mt-1.5">
-                    No description provided
+                    {t('common.noDescription')}
                   </p>
                 )}
               </div>
@@ -325,7 +333,7 @@ export default function CategoriesPage() {
               <div className="mt-space-md pt-space-xs border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-[11px]">
                 <div className="flex items-center gap-1.5 text-on-surface-variant font-mono">
                   <span className="material-symbols-outlined text-[16px] text-primary">apparel</span>
-                  <span>{cat.product_count ?? 0} Products</span>
+                  <span>{t('categories.productsCount', { count: cat.product_count ?? 0 })}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -333,7 +341,7 @@ export default function CategoriesPage() {
                       cat.is_active ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-error-container text-on-error-container'
                     }`}
                   >
-                    {cat.is_active ? 'ACTIVE' : 'INACTIVE'}
+                    {cat.is_active ? t('common.activeUpper') : t('common.inactiveUpper')}
                   </span>
                   <button
                     type="button"
@@ -350,7 +358,7 @@ export default function CategoriesPage() {
                     }}
                     className="rounded border border-outline-variant/40 px-2 py-0.5 text-[10px] font-semibold"
                   >
-                    {statusBusyId === cat.id ? '…' : cat.is_active ? 'Deactivate' : 'Reactivate'}
+                    {statusBusyId === cat.id ? '…' : cat.is_active ? t('common.deactivate') : t('common.reactivate')}
                   </button>
                   <button
                     type="button"
@@ -367,7 +375,7 @@ export default function CategoriesPage() {
                     }}
                     className="rounded border border-outline-variant/40 px-2 py-0.5 text-[10px] font-semibold"
                   >
-                    Edit
+                    {t('common.edit')}
                   </button>
                 </div>
               </div>
@@ -379,17 +387,17 @@ export default function CategoriesPage() {
               <span className="material-symbols-outlined text-[48px] block mb-2 opacity-40">category</span>
               {activeFiltersCount > 0 ? (
                 <div className="space-y-2">
-                  <p>No categories match the selected filters.</p>
+                  <p>{t('categories.noMatch')}</p>
                   <button
                     type="button"
                     onClick={resetFilters}
                     className="px-3 py-1 bg-surface-container hover:bg-surface-container-high rounded text-primary text-xs font-semibold cursor-pointer"
                   >
-                    Clear All Filters
+                    {t('common.clearAll')}
                   </button>
                 </div>
               ) : (
-                <p>No categories found. Click &quot;Create Category&quot; to add one.</p>
+                <p>{t('categories.emptyCreate')}</p>
               )}
             </div>
           )}
@@ -412,7 +420,7 @@ export default function CategoriesPage() {
                   <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
                     <span className="material-symbols-outlined text-[18px]">add_box</span>
                   </div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">{editingId ? 'Edit Category' : 'Create New Category'}</h2>
+                  <h2 className="font-headline-sm text-headline-sm text-on-surface">{editingId ? t('categories.edit') : t('categories.createNew')}</h2>
                 </div>
                 <button
                   type="button"
@@ -433,43 +441,43 @@ export default function CategoriesPage() {
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                    Category Name <span className="text-error">*</span>
+                    {t('categories.name')} <span className="text-error">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="e.g. Outerwear, Footwear, Knitwear"
+                    placeholder={t('categories.namePlaceholder')}
                     className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
                   />
                 </div>
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                    Category Code (Optional)
+                    {t('categories.code')}
                   </label>
                   <input
                     type="text"
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                    placeholder="e.g. OUTERWEAR, TOPS (Auto-derived if blank)"
+                    placeholder={t('categories.codePlaceholder')}
                     className="w-full h-10 px-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface font-mono uppercase focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm"
                   />
                   <span className="font-label-sm text-[10px] text-outline font-mono mt-1 block">
-                    Unique uppercase code used for system indexing.
+                    {t('categories.codeHint')}
                   </span>
                 </div>
 
                 <div>
                   <label className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider font-semibold block mb-1">
-                    Description
+                    {t('categories.description')}
                   </label>
                   <textarea
                     rows={3}
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    placeholder="Brief description of this apparel category..."
+                    placeholder={t('categories.descriptionPlaceholder')}
                     className="w-full p-3 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary shadow-sm resize-none"
                   />
                 </div>
@@ -477,10 +485,10 @@ export default function CategoriesPage() {
                 <div className="flex items-center justify-between p-3 bg-surface-container-low rounded-lg">
                   <div>
                     <span className="font-body-md font-semibold text-on-surface block text-[13px]">
-                      Active in Catalog
+                      {t('categories.activeInCatalog')}
                     </span>
                     <span className="font-label-sm text-[10px] text-on-surface-variant font-mono">
-                      Allow styles to be tagged with this category
+                      {t('categories.activeHint')}
                     </span>
                   </div>
                   <input
@@ -499,7 +507,7 @@ export default function CategoriesPage() {
                 onClick={() => setIsDrawerOpen(false)}
                 className="flex-1 h-11 bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md font-semibold rounded-lg transition-colors cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
@@ -507,7 +515,7 @@ export default function CategoriesPage() {
                 disabled={isSubmitting}
                 className="flex-1 h-11 bg-primary hover:bg-primary-container text-on-primary font-body-md font-semibold rounded-lg shadow-md transition-colors disabled:opacity-60 cursor-pointer"
               >
-                {isSubmitting ? 'Saving…' : editingId ? 'Save changes' : 'Save Category'}
+                {isSubmitting ? t('common.saving') : editingId ? t('common.saveChanges') : t('categories.save')}
               </button>
             </div>
           </div>
