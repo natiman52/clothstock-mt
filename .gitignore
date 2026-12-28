@@ -27,7 +27,7 @@ pip-wheel-metadata/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
-backend/media/*
+# backend/media/
 !backend/media/.gitkeep
 staticfiles/
 static_cdn/

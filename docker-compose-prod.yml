@@ -61,3 +61,4 @@ services:
 volumes:
   mysql_prod_data:
     name: clothstock-dev-volume
+    external: true
